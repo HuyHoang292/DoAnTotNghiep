@@ -10,6 +10,7 @@ import {
   Menu,
   ScanLine,
   ShieldCheck,
+  UserCog,
   TriangleAlert,
   User as UserIcon,
   Users,
@@ -23,8 +24,9 @@ import { ChangePasswordModal } from './ChangePasswordModal'
 import { NotificationBell } from './NotificationBell'
 
 type Role = 'CITIZEN' | 'OFFICER' | 'ADMIN'
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; disabled?: boolean }
 
-const citizenNav = [
+const citizenNav: NavItem[] = [
   { to: '/citizen/dashboard',  label: 'Trang chủ',    icon: LayoutDashboard },
   { to: '/citizen/profile',    label: 'Hồ sơ cá nhân', icon: UserIcon },
   { to: '/citizen/vehicles',   label: 'Phương tiện',  icon: Car },
@@ -32,7 +34,7 @@ const citizenNav = [
   { to: '/citizen/invoices',   label: 'Hóa đơn',      icon: FileText },
 ]
 
-const officerNav = [
+const officerNav: NavItem[] = [
   { to: '/officer/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
   { to: '/officer/scan',      label: 'Quét biển số', icon: ScanLine },
   { to: '/officer/vehicles',  label: 'Phương tiện',  icon: Car },
@@ -42,6 +44,12 @@ const officerNav = [
   { to: '/officer/invoices',  label: 'Hóa đơn',      icon: FileText },
   { to: '/officer/cameras',   label: 'Camera',       icon: Video },
   { to: '/officer/reports',   label: 'Báo cáo',      icon: BarChart3 },
+]
+
+const adminNav: NavItem[] = [
+  { to: '/admin/dashboard', label: 'Thống kê hệ thống', icon: LayoutDashboard },
+  { to: '/admin/users',     label: 'Quản lý người dùng', icon: UserCog },
+  { to: '/officer/reports', label: 'Báo cáo vi phạm',    icon: BarChart3 },
 ]
 
 export function AppShell({
@@ -56,8 +64,9 @@ export function AppShell({
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const [open, setOpen] = useState(false)
   const [showChangePassword, setShowChangePassword] = useState(false)
-  const nav = role === 'CITIZEN' ? citizenNav : officerNav
+  const nav = role === 'CITIZEN' ? citizenNav : role === 'ADMIN' ? adminNav : officerNav
   const isOfficer = role !== 'CITIZEN'
+  const isAdmin = role === 'ADMIN'
 
   // Kiểm tra nếu user cần đổi mật khẩu
   useEffect(() => {
@@ -101,7 +110,7 @@ export function AppShell({
             <div>
               <p className="text-sm font-bold tracking-wide">CSGT AI TRAFFIC</p>
               <p className="text-[11px] text-white/60">
-                {isOfficer ? 'Cổng cán bộ' : 'Cổng công dân'}
+                {isAdmin ? 'Cổng quản trị' : isOfficer ? 'Cổng cán bộ' : 'Cổng công dân'}
               </p>
             </div>
           </div>
@@ -115,7 +124,7 @@ export function AppShell({
             const active =
               !item.disabled &&
               (pathname === item.to ||
-                (item.to !== '/officer/dashboard' && pathname.startsWith(`${item.to}/`)))
+                (!item.to.endsWith('/dashboard') && pathname.startsWith(`${item.to}/`)))
             const Icon = item.icon
             const className = cn(
               'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm',
@@ -154,7 +163,9 @@ export function AppShell({
         <div className="border-t border-white/10 p-4">
           <p className="truncate text-sm font-medium">{user?.fullName}</p>
           <p className="truncate text-xs text-white/60">
-            {isOfficer
+            {isAdmin
+              ? `${user?.badgeNumber || 'Quản trị'} · Quản trị viên`
+              : isOfficer
               ? `${user?.badgeNumber || 'Cán bộ'} · ${user?.unit || 'Phòng CSGT'}`
               : user?.nationalId}
           </p>
@@ -183,7 +194,7 @@ export function AppShell({
           </p>
           <div className="flex items-center gap-3">
             <span className="hidden rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 sm:inline">
-              {isOfficer ? 'CÁN BỘ' : 'CÔNG DÂN'}
+              {isAdmin ? 'QUẢN TRỊ VIÊN' : isOfficer ? 'CÁN BỘ' : 'CÔNG DÂN'}
             </span>
             {isOfficer ? (
               <button type="button" className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100">

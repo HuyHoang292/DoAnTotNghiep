@@ -1,4 +1,6 @@
 import type {
+  AdminStats,
+  AdminUser,
   Camera,
   CameraEvent,
   DriverLicense,
@@ -526,5 +528,45 @@ export async function createOfficerViolationRequest(data: {
   return apiFetch<{ violation: ViolationDetail; message: string }>('/api/officer/violations', {
     method: 'POST',
     body: JSON.stringify(data),
+  })
+}
+
+// ============ ADMIN API ============
+
+export async function getAdminStatsRequest(days = 30) {
+  return apiFetch<AdminStats>(`/api/admin/stats?days=${days}`)
+}
+
+export async function listAdminUsersRequest() {
+  return apiFetch<{ users: AdminUser[] }>('/api/admin/users')
+}
+
+export async function getAdminUserLoginHistoryRequest(id: string) {
+  return apiFetch<{ history: LoginHistoryEntry[] }>(`/api/admin/users/${id}/login-history`)
+}
+
+export async function updateUserStatusRequest(id: string, status: 'ACTIVE' | 'SUSPENDED', reason?: string) {
+  return apiFetch<{ user: AdminUser; message: string }>(`/api/admin/users/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, reason }),
+  })
+}
+
+export async function createOfficerRequest(payload: {
+  fullName: string
+  nationalId: string
+  email: string
+  phone: string
+  badgeNumber: string
+  dateOfBirth?: string
+  gender?: string
+  address?: string
+  ward?: string
+  city?: string
+  province?: string
+}) {
+  return apiFetch<{ user: AdminUser; temporaryPassword?: string; message?: string }>('/api/admin/officers', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   })
 }

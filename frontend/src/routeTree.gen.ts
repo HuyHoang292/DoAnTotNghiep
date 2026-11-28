@@ -10,9 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CitizenRouteImport } from './routes/citizen'
 import { Route as Forgot_passwordRouteImport } from './routes/forgot_password'
 import { Route as OfficerRouteImport } from './routes/officer'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
+import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as CitizenIndexRouteImport } from './routes/citizen/index'
 import { Route as CitizenDashboardRouteImport } from './routes/citizen/dashboard'
 import { Route as CitizenProfileRouteImport } from './routes/citizen/profile'
@@ -39,6 +43,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CitizenRoute = CitizenRouteImport.update({
   id: '/citizen',
   path: '/citizen',
@@ -53,6 +62,21 @@ const OfficerRoute = OfficerRouteImport.update({
   id: '/officer',
   path: '/officer',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDashboardRoute = AdminDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AdminRoute,
 } as any)
 const CitizenIndexRoute = CitizenIndexRouteImport.update({
   id: '/',
@@ -157,9 +181,12 @@ const OfficerViolationsIdRoute = OfficerViolationsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/citizen': typeof CitizenRouteWithChildren
   '/forgot_password': typeof Forgot_passwordRoute
   '/officer': typeof OfficerRouteWithChildren
+  '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/users': typeof AdminUsersRoute
   '/citizen/dashboard': typeof CitizenDashboardRoute
   '/citizen/profile': typeof CitizenProfileRoute
   '/officer/cameras': typeof OfficerCamerasRoute
@@ -170,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/officer/scan': typeof OfficerScanRoute
   '/officer/vehicles': typeof OfficerVehiclesRoute
   '/officer/violation_queues': typeof OfficerViolation_queuesRoute
+  '/admin/': typeof AdminIndexRoute
   '/citizen/': typeof CitizenIndexRoute
   '/officer/': typeof OfficerIndexRoute
   '/citizen/invoices/$id': typeof CitizenInvoicesIdRoute
@@ -184,6 +212,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/forgot_password': typeof Forgot_passwordRoute
+  '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/users': typeof AdminUsersRoute
   '/citizen/dashboard': typeof CitizenDashboardRoute
   '/citizen/profile': typeof CitizenProfileRoute
   '/officer/cameras': typeof OfficerCamerasRoute
@@ -194,6 +224,7 @@ export interface FileRoutesByTo {
   '/officer/scan': typeof OfficerScanRoute
   '/officer/vehicles': typeof OfficerVehiclesRoute
   '/officer/violation_queues': typeof OfficerViolation_queuesRoute
+  '/admin': typeof AdminIndexRoute
   '/citizen': typeof CitizenIndexRoute
   '/officer': typeof OfficerIndexRoute
   '/citizen/invoices/$id': typeof CitizenInvoicesIdRoute
@@ -208,9 +239,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/citizen': typeof CitizenRouteWithChildren
   '/forgot_password': typeof Forgot_passwordRoute
   '/officer': typeof OfficerRouteWithChildren
+  '/admin/dashboard': typeof AdminDashboardRoute
+  '/admin/users': typeof AdminUsersRoute
   '/citizen/dashboard': typeof CitizenDashboardRoute
   '/citizen/profile': typeof CitizenProfileRoute
   '/officer/cameras': typeof OfficerCamerasRoute
@@ -221,6 +255,7 @@ export interface FileRoutesById {
   '/officer/scan': typeof OfficerScanRoute
   '/officer/vehicles': typeof OfficerVehiclesRoute
   '/officer/violation_queues': typeof OfficerViolation_queuesRoute
+  '/admin/': typeof AdminIndexRoute
   '/citizen/': typeof CitizenIndexRoute
   '/officer/': typeof OfficerIndexRoute
   '/citizen/invoices/$id': typeof CitizenInvoicesIdRoute
@@ -236,9 +271,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/citizen'
     | '/forgot_password'
     | '/officer'
+    | '/admin/dashboard'
+    | '/admin/users'
     | '/citizen/dashboard'
     | '/citizen/profile'
     | '/officer/cameras'
@@ -249,6 +287,7 @@ export interface FileRouteTypes {
     | '/officer/scan'
     | '/officer/vehicles'
     | '/officer/violation_queues'
+    | '/admin/'
     | '/citizen/'
     | '/officer/'
     | '/citizen/invoices/$id'
@@ -263,6 +302,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/forgot_password'
+    | '/admin/dashboard'
+    | '/admin/users'
     | '/citizen/dashboard'
     | '/citizen/profile'
     | '/officer/cameras'
@@ -273,6 +314,7 @@ export interface FileRouteTypes {
     | '/officer/scan'
     | '/officer/vehicles'
     | '/officer/violation_queues'
+    | '/admin'
     | '/citizen'
     | '/officer'
     | '/citizen/invoices/$id'
@@ -286,9 +328,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/citizen'
     | '/forgot_password'
     | '/officer'
+    | '/admin/dashboard'
+    | '/admin/users'
     | '/citizen/dashboard'
     | '/citizen/profile'
     | '/officer/cameras'
@@ -299,6 +344,7 @@ export interface FileRouteTypes {
     | '/officer/scan'
     | '/officer/vehicles'
     | '/officer/violation_queues'
+    | '/admin/'
     | '/citizen/'
     | '/officer/'
     | '/citizen/invoices/$id'
@@ -313,6 +359,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
   CitizenRoute: typeof CitizenRouteWithChildren
   Forgot_passwordRoute: typeof Forgot_passwordRoute
   OfficerRoute: typeof OfficerRouteWithChildren
@@ -325,6 +372,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/citizen': {
@@ -347,6 +401,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/officer'
       preLoaderRoute: typeof OfficerRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/dashboard': {
+      id: '/admin/dashboard'
+      path: '/dashboard'
+      fullPath: '/admin/dashboard'
+      preLoaderRoute: typeof AdminDashboardRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/users': {
+      id: '/admin/users'
+      path: '/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/citizen/': {
       id: '/citizen/'
@@ -491,6 +566,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminRouteChildren {
+  AdminDashboardRoute: typeof AdminDashboardRoute
+  AdminUsersRoute: typeof AdminUsersRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminDashboardRoute: AdminDashboardRoute,
+  AdminUsersRoute: AdminUsersRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 interface CitizenRouteChildren {
   CitizenDashboardRoute: typeof CitizenDashboardRoute
   CitizenProfileRoute: typeof CitizenProfileRoute
@@ -551,6 +640,7 @@ const OfficerRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
   CitizenRoute: CitizenRouteWithChildren,
   Forgot_passwordRoute: Forgot_passwordRoute,
   OfficerRoute: OfficerRouteWithChildren,

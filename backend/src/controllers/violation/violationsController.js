@@ -2,7 +2,7 @@ const db = require('../../db/knex');
 const crypto = require('crypto');
 const { mapViolation } = require('../../utils/mappers');
 const { uploadImage, isDataUrlImage, isStoredImageUrl } = require('../../services/imageStorage');
-const { notifyViolationVerified } = require('../../services/notifications');
+const { createViolationNotification, sendViolationEmail } = require('../../services/notifications');
 const { now, VIOLATION_SELECT, violationsBaseQuery, applyViolationFilters, normalizePlate } = require('./helpers');
 
 // Lấy danh sách tất cả vi phạm với filter
@@ -238,25 +238,28 @@ exports.createOfficerViolation = async (req, res) => {
       return res.status(400).json({ message: 'Vui lòng tải lên ảnh biển số làm bằng chứng vi phạm.' });
     }
 
-    await db('violations').insert({
-      id,
-      camera_id: camera.id,
-      vehicle_id: vehicle?.id || null,
-      detected_plate_text: plate,
-      corrected_plate_text: plate,
-      ocr_confidence: 1,
-      violation_type: violationType,
-      evidence_image_url: imageUrl,
-      detected_at: Number.isNaN(detectedAt.getTime()) ? new Date() : detectedAt,
-      status: 'OFFICER_VERIFIED',
-      source: 'OFFICER',
-      verified_by: req.user.id,
-      verified_at: now(),
-      created_at: now(),
-      updated_at: now(),
+    // Ghi vi phạm và thông báo cho chủ xe trong cùng một giao dịch; email gửi sau khi commit
+    const emailPayload = await db.transaction(async (trx) => {
+      await trx('violations').insert({
+        id,
+        camera_id: camera.id,
+        vehicle_id: vehicle?.id || null,
+        detected_plate_text: plate,
+        corrected_plate_text: plate,
+        ocr_confidence: 1,
+        violation_type: violationType,
+        evidence_image_url: imageUrl,
+        detected_at: Number.isNaN(detectedAt.getTime()) ? new Date() : detectedAt,
+        status: 'OFFICER_VERIFIED',
+        source: 'OFFICER',
+        verified_by: req.user.id,
+        verified_at: now(),
+        created_at: now(),
+        updated_at: now(),
+      });
+      return createViolationNotification(id, trx);
     });
-
-    await notifyViolationVerified(id);
+    sendViolationEmail(emailPayload);
 
     const created = await applyViolationFilters(
       violationsBaseQuery().select(VIOLATION_SELECT),

@@ -1,7 +1,7 @@
 const db = require('../../db/knex');
 const { mapViolation } = require('../../utils/mappers');
 const { UNREAD_PLATE } = require('../../services/cameraMonitoring');
-const { notifyViolationVerified } = require('../../services/notifications');
+const { createViolationNotification, sendViolationEmail } = require('../../services/notifications');
 const { now, VIOLATION_SELECT, violationsBaseQuery } = require('./helpers');
 
 // Lấy danh sách vi phạm chờ duyệt (AI Queue)
@@ -63,19 +63,28 @@ exports.verifyViolation = async (req, res) => {
       }
     }
 
-    await db('violations')
-      .where('id', id)
-      .update({
-        status: 'OFFICER_VERIFIED',
-        corrected_plate_text: correctedPlate || violation.detected_plate_text,
-        vehicle_id: foundVehicleId || violation.vehicle_id,
-        verified_by: req.user.id,
-        verified_at: now(),
-        updated_at: now(),
-      });
+    // Cập nhật vi phạm và ghi thông báo trong cùng một giao dịch:
+    // chỉ sau khi cán bộ duyệt, công dân mới thấy vi phạm và nhận được thông báo
+    const emailPayload = await db.transaction(async (trx) => {
+      // Điều kiện status trong WHERE chặn hai cán bộ cùng duyệt một vi phạm cùng lúc
+      const changed = await trx('violations')
+        .where({ id, status: 'AI_PENDING' })
+        .update({
+          status: 'OFFICER_VERIFIED',
+          corrected_plate_text: correctedPlate || violation.detected_plate_text,
+          vehicle_id: foundVehicleId || violation.vehicle_id,
+          verified_by: req.user.id,
+          verified_at: now(),
+          updated_at: now(),
+        });
+      if (changed === 0) return false;
+      return createViolationNotification(id, trx);
+    });
 
-    // Chỉ sau khi cán bộ duyệt, công dân mới thấy vi phạm và nhận được thông báo
-    await notifyViolationVerified(id);
+    if (emailPayload === false) {
+      return res.status(409).json({ message: 'Vi phạm này vừa được cán bộ khác xử lý.' });
+    }
+    sendViolationEmail(emailPayload);
 
     const updated = await db('violations').where('id', id).first();
     return res.json({ 
@@ -107,8 +116,11 @@ exports.rejectViolation = async (req, res) => {
       return res.status(400).json({ message: 'Không thể từ chối vi phạm đã phát hành hóa đơn.' });
     }
 
-    await db('violations')
+    // Điều kiện "chưa lập hóa đơn" nằm trong câu UPDATE: nếu cùng lúc có người lập hóa đơn
+    // thì chỉ một trong hai thao tác ghi được, vi phạm không thể vừa REJECTED vừa có hóa đơn
+    const changed = await db('violations')
       .where('id', id)
+      .whereNot('status', 'INVOICED')
       .update({
         status: 'REJECTED',
         rejection_reason: reason.trim(),
@@ -116,6 +128,9 @@ exports.rejectViolation = async (req, res) => {
         verified_at: now(),
         updated_at: now(),
       });
+    if (changed === 0) {
+      return res.status(409).json({ message: 'Vi phạm vừa được phát hành hóa đơn, không thể từ chối.' });
+    }
 
     const updated = await db('violations').where('id', id).first();
     return res.json({ 
@@ -149,18 +164,22 @@ exports.updatePlate = async (req, res) => {
         [correctedPlateText.toUpperCase().replace(/[\s.-]/g, '')])
       .first();
 
-    await db('violations')
-      .where('id', id)
-      .update({
-        corrected_plate_text: correctedPlateText.trim(),
-        vehicle_id: vehicle ? vehicle.id : violation.vehicle_id,
-        updated_at: now(),
-      });
+    const emailPayload = await db.transaction(async (trx) => {
+      await trx('violations')
+        .where('id', id)
+        .update({
+          corrected_plate_text: correctedPlateText.trim(),
+          vehicle_id: vehicle ? vehicle.id : violation.vehicle_id,
+          updated_at: now(),
+        });
 
-    // Vi phạm đã duyệt nhưng trước đó chưa khớp được phương tiện: giờ mới có chủ xe để thông báo
-    if (violation.status === 'OFFICER_VERIFIED' && vehicle) {
-      await notifyViolationVerified(id);
-    }
+      // Vi phạm đã duyệt nhưng trước đó chưa khớp được phương tiện: giờ mới có chủ xe để thông báo
+      if (violation.status === 'OFFICER_VERIFIED' && vehicle) {
+        return createViolationNotification(id, trx);
+      }
+      return null;
+    });
+    sendViolationEmail(emailPayload);
 
     const updated = await db('violations').where('id', id).first();
     return res.json({ 
