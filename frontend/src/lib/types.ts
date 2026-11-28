@@ -268,3 +268,51 @@ export const VEHICLE_VERIFICATION_STATUS_LABEL: Record<VehicleVerificationStatus
   REJECTED: 'Đã từ chối',
   REVISION_REQUESTED: 'Yêu cầu sửa',
 }
+
+// ============ ADMIN ============
+
+export type UserRole = 'CITIZEN' | 'OFFICER' | 'ADMIN'
+export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED'
+
+export type AdminUser = VehicleOwner & {
+  role: UserRole
+  status: UserStatus
+  badgeNumber?: string | null
+  failedLogins7d?: number
+  lockReason?: string | null
+  lockedAt?: string | null
+}
+
+export type AdminRoleStats = {
+  total: number
+  active: number
+  locked: number
+  neverChangedPassword: number
+}
+
+export type AdminStats = {
+  rangeDays: number
+  users: {
+    byRole: Record<UserRole, AdminRoleStats>
+    online: Record<UserRole, number>
+    activeInRange: number
+  }
+  logins: {
+    success: number
+    failed: number
+    failureReasons: Record<string, number>
+    byDay: { date: string; success: number; failed: number }[]
+  }
+  registrations: { month: string; CITIZEN: number; OFFICER: number }[]
+  system: { vehicles: number; violations: number; invoices: number; paidAmount: number }
+  officerWork: { id: string; fullName: string; badgeNumber: string | null; total: number; rejected: number }[]
+  recentActions: {
+    id: number
+    action: string
+    createdAt: string | null
+    actorName: string | null
+    targetName: string | null
+    targetRole: UserRole | null
+    reason: string | null
+  }[]
+}

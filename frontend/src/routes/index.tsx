@@ -8,6 +8,12 @@ export const Route = createFileRoute('/')({
   component: LoginPage,
 })
 
+function homePath(role: string): '/citizen/dashboard' | '/admin/dashboard' | '/officer/dashboard' {
+  if (role === 'CITIZEN') return '/citizen/dashboard'
+  if (role === 'ADMIN') return '/admin/dashboard'
+  return '/officer/dashboard'
+}
+
 function LoginPage() {
   const navigate = useNavigate()
   const { user, loading: authLoading, setUser, logout } = useAuth()
@@ -19,7 +25,7 @@ function LoginPage() {
   useEffect(() => {
     if (authLoading || !user) return
     navigate({
-      to: user.role === 'CITIZEN' ? '/citizen/dashboard' : '/officer/dashboard',
+      to: homePath(user.role),
     })
   }, [authLoading, user, navigate])
 
@@ -37,7 +43,7 @@ function LoginPage() {
       setToken(data.token)
       setUser(data.user)
       navigate({
-        to: data.user.role === 'CITIZEN' ? '/citizen/dashboard' : '/officer/dashboard',
+        to: homePath(data.user.role),
       })
     } catch (err) {
       logout()
@@ -47,9 +53,12 @@ function LoginPage() {
     }
   }
 
-  const quick = (type: 'citizen' | 'officer') => {
+  const quick = (type: 'citizen' | 'officer' | 'admin') => {
     if (type === 'citizen') {
       setUsername('040204001821') // Nguyễn Sỹ Huy Hoàng
+      setPassword('123456')
+    } else if (type === 'admin') {
+      setUsername('admin@traffic.gov.vn')
       setPassword('123456')
     } else {
       setUsername('officer@traffic.gov.vn')
@@ -116,7 +125,7 @@ function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-5 grid grid-cols-2 gap-2 text-xs">
+        <div className="mt-5 grid grid-cols-3 gap-2 text-xs">
           <button
             type="button"
             onClick={() => quick('citizen')}
@@ -130,6 +139,13 @@ function LoginPage() {
             className="rounded-xl border border-slate-200 py-2 text-slate-600 hover:bg-slate-50"
           >
             Demo công an
+          </button>
+          <button
+            type="button"
+            onClick={() => quick('admin')}
+            className="rounded-xl border border-slate-200 py-2 text-slate-600 hover:bg-slate-50"
+          >
+            Demo quản trị
           </button>
         </div>
       </div>

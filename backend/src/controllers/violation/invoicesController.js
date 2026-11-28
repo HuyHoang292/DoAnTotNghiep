@@ -47,8 +47,17 @@ exports.createInvoice = async (req, res) => {
     const invoiceId = crypto.randomUUID();
     const invoiceCode = `INV-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
 
-    await db.transaction(async (trx) => {
-      // Create invoice
+    const created = await db.transaction(async (trx) => {
+      // Chuyển trạng thái trước, có điều kiện OFFICER_VERIFIED trong câu UPDATE:
+      // nếu vi phạm vừa bị cán bộ khác từ chối hoặc lập hóa đơn thì không ghi gì cả
+      const changed = await trx('violations')
+        .where({ id, status: 'OFFICER_VERIFIED' })
+        .update({
+          status: 'INVOICED',
+          updated_at: now(),
+        });
+      if (changed === 0) return false;
+
       await trx('invoices').insert({
         id: invoiceId,
         violation_id: id,
@@ -60,15 +69,12 @@ exports.createInvoice = async (req, res) => {
         created_at: now(),
         updated_at: now(),
       });
-
-      // Update violation status
-      await trx('violations')
-        .where('id', id)
-        .update({
-          status: 'INVOICED',
-          updated_at: now(),
-        });
+      return true;
     });
+
+    if (!created) {
+      return res.status(409).json({ message: 'Vi phạm vừa được cán bộ khác xử lý, không thể phát hành hóa đơn.' });
+    }
 
     const invoice = await db('invoices').where('id', invoiceId).first();
     const updatedViolation = await db('violations').where('id', id).first();

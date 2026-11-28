@@ -3,6 +3,33 @@ const db = require('../../db/knex');
 const { mapVehicle } = require('../../utils/mappers');
 const { now } = require('./helpers');
 
+/**
+ * Đổi trạng thái xác nhận của phương tiện và ghi lịch sử trong cùng một giao dịch,
+ * để không có trường hợp trạng thái đã đổi mà thiếu dòng vehicle_verification_history.
+ * Điều kiện "chưa APPROVED" nằm trong câu UPDATE nên hai yêu cầu gửi cùng lúc không ghi đè nhau.
+ * Trả về false nếu phương tiện đã được xác nhận trước đó.
+ */
+function recordVerification(vehicleId, patch, action, feedback, actorId) {
+  return db.transaction(async (trx) => {
+    const changed = await trx('vehicles')
+      .where('id', vehicleId)
+      .whereNot('verification_status', 'APPROVED')
+      .update({ ...patch, updated_at: now() });
+    if (changed === 0) return false;
+
+    await trx('vehicle_verification_history').insert({
+      id: crypto.randomUUID(),
+      vehicle_id: vehicleId,
+      action,
+      feedback,
+      actor_id: actorId,
+      created_at: now(),
+      updated_at: now(),
+    });
+    return true;
+  });
+}
+
 // Duyệt thông tin phương tiện
 exports.approveVehicle = async (req, res) => {
   try {
@@ -26,25 +53,16 @@ exports.approveVehicle = async (req, res) => {
       return res.status(400).json({ message: 'Phương tiện đã được duyệt trước đó.' });
     }
 
-    await db('vehicles')
-      .where('id', vehicle.id)
-      .update({
-        verification_status: 'APPROVED',
-        citizen_feedback: null,
-        verified_at: now(),
-        updated_at: now(),
-      });
-
-    // Lưu lịch sử
-    await db('vehicle_verification_history').insert({
-      id: crypto.randomUUID(),
-      vehicle_id: vehicle.id,
-      action: 'APPROVED',
-      feedback: null,
-      actor_id: req.user.id,
-      created_at: now(),
-      updated_at: now(),
-    });
+    const ok = await recordVerification(
+      vehicle.id,
+      { verification_status: 'APPROVED', citizen_feedback: null, verified_at: now() },
+      'APPROVED',
+      null,
+      req.user.id,
+    );
+    if (!ok) {
+      return res.status(409).json({ message: 'Phương tiện đã được xác nhận trước đó.' });
+    }
 
     const updated = await db('vehicles as veh')
       .leftJoin('users as u', 'u.id', 'veh.owner_id')
@@ -96,24 +114,16 @@ exports.requestRevision = async (req, res) => {
       return res.status(400).json({ message: 'Không thể yêu cầu sửa phương tiện đã được duyệt.' });
     }
 
-    await db('vehicles')
-      .where('id', vehicle.id)
-      .update({
-        verification_status: 'REVISION_REQUESTED',
-        citizen_feedback: feedback,
-        updated_at: now(),
-      });
-
-    // Lưu lịch sử
-    await db('vehicle_verification_history').insert({
-      id: crypto.randomUUID(),
-      vehicle_id: vehicle.id,
-      action: 'REVISION_REQUESTED',
+    const ok = await recordVerification(
+      vehicle.id,
+      { verification_status: 'REVISION_REQUESTED', citizen_feedback: feedback },
+      'REVISION_REQUESTED',
       feedback,
-      actor_id: req.user.id,
-      created_at: now(),
-      updated_at: now(),
-    });
+      req.user.id,
+    );
+    if (!ok) {
+      return res.status(409).json({ message: 'Phương tiện đã được xác nhận trước đó.' });
+    }
 
     const updated = await db('vehicles as veh')
       .leftJoin('users as u', 'u.id', 'veh.owner_id')
@@ -165,24 +175,16 @@ exports.rejectVehicle = async (req, res) => {
       return res.status(400).json({ message: 'Không thể từ chối phương tiện đã được duyệt.' });
     }
 
-    await db('vehicles')
-      .where('id', vehicle.id)
-      .update({
-        verification_status: 'REJECTED',
-        citizen_feedback: feedback,
-        updated_at: now(),
-      });
-
-    // Lưu lịch sử
-    await db('vehicle_verification_history').insert({
-      id: crypto.randomUUID(),
-      vehicle_id: vehicle.id,
-      action: 'REJECTED',
+    const ok = await recordVerification(
+      vehicle.id,
+      { verification_status: 'REJECTED', citizen_feedback: feedback },
+      'REJECTED',
       feedback,
-      actor_id: req.user.id,
-      created_at: now(),
-      updated_at: now(),
-    });
+      req.user.id,
+    );
+    if (!ok) {
+      return res.status(409).json({ message: 'Phương tiện đã được xác nhận trước đó.' });
+    }
 
     const updated = await db('vehicles as veh')
       .leftJoin('users as u', 'u.id', 'veh.owner_id')

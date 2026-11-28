@@ -8,6 +8,7 @@ const cors = require('cors');
 const authRoutes = require('./routes/authRoutes');
 const citizenRoutes = require('./routes/citizenRoutes');
 const officerRoutes = require('./routes/officerRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 const { startMonitoringLoop } = require('./services/cameraMonitoring');
 
 const app = express();
@@ -26,6 +27,7 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/citizen', citizenRoutes);
 app.use('/api/officer', officerRoutes);
+app.use('/api/admin', adminRoutes);
 
 // 3. Health Check endpoint
 app.get('/health', (req, res) => {
