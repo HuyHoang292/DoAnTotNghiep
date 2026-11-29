@@ -391,14 +391,7 @@ function CitizenDetailModal({
   onEdit,
   onLicensesChanged,
 }: {
-  citizen: VehicleOwner & {
-    dateOfBirth?: string
-    gender?: string
-    address?: string
-    ward?: string
-    city?: string
-    province?: string
-  }
+  citizen: VehicleOwner
   vehicles: Vehicle[]
   violations: Violation[]
   onClose: () => void
@@ -408,7 +401,7 @@ function CitizenDetailModal({
   const owned = vehicles.filter((v) => v.ownerId === citizen.id)
   const ownedVios = violations.filter((v) => owned.some((o) => o.id === v.vehicleId))
 
-  const formatGender = (g?: string) => {
+  const formatGender = (g?: string | null) => {
     if (g === 'MALE') return 'Nam'
     if (g === 'FEMALE') return 'Nữ'
     return 'Khác'
@@ -497,14 +490,7 @@ function CitizenFormModal({
 }: {
   title: string
   description: string
-  citizen?: VehicleOwner & {
-    dateOfBirth?: string
-    gender?: string
-    address?: string
-    ward?: string
-    city?: string
-    province?: string
-  }
+  citizen?: VehicleOwner
   onClose: () => void
   onSubmit: (payload: {
     fullName: string

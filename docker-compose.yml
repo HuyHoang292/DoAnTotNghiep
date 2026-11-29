@@ -30,21 +30,22 @@ services:
       - DB_USER=root
       - DB_PASSWORD=root
       - DB_NAME=DoAnTotNghiep
-      - AI_SERVICE_URL=http://host.docker.internal:8000
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - DB_SSL=false
+      # Gọi AI qua mạng nội bộ của compose (tên service + port trong container)
+      - AI_SERVICE_URL=http://ai-service:7860
     depends_on:
       - mysql-db
+      - ai-service
 
-  # Service 3: AI Service (Optional - Uncomment để dùng)
-  # ai-service:
-  #   build: ./ai-service
-  #   container_name: DoAnTotNghiep-AI
-  #   restart: always
-  #   ports:
-  #     - "8000:8000"
-  #   volumes:
-  #     - ./ai-service:/app
+  # Service 3: AI Service (FastAPI + YOLO)
+  # Cần có các file .pt trong ai-service/models/ trước khi build
+  ai-service:
+    build: ./ai-service
+    container_name: DoAnTotNghiep-AI
+    restart: always
+    ports:
+      # Máy thật vẫn gọi được qua http://localhost:8000
+      - "8000:7860"
 
 volumes:
   mysql_data:
