@@ -182,7 +182,7 @@ exports.createCitizen = async (req, res) => {
     }
 
     // --- TỰ ĐỘNG GỬI EMAIL THÔNG BÁO TÀI KHOẢN ---
-    const localLoginUrl = 'http://localhost:3000/login';
+    const localLoginUrl = `${(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '')}/login`;
 
     const mailOptions = {
       from: '"Cổng dịch vụ công CSGT" <csgt@gov.vn>',

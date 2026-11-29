@@ -68,7 +68,8 @@ export function Modal({
 }: {
   title: string
   description?: string
-  onClose: () => void
+  // Không truyền onClose → modal bắt buộc, không đóng được (ẩn nút ×, bấm nền không đóng)
+  onClose?: () => void
   children: ReactNode
   wide?: boolean
 }) {
@@ -91,13 +92,15 @@ export function Modal({
             <h2 className="text-lg font-bold text-slate-900">{title}</h2>
             {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-2 text-xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-          >
-            ×
-          </button>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-2 text-xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              ×
+            </button>
+          ) : null}
         </div>
         {children}
       </div>
