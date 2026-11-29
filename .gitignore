@@ -31,11 +31,6 @@ ai-service/__pycache__/
 *.pyd
 .Python
 
-# Model files (nặng, quản lý riêng bằng Git LFS hoặc tải thủ công)
-ai-service/models/*.pt
-ai-service/models/*.onnx
-ai-service/models/*.bin
-
 # File kết quả training (nặng)
 ai-service/*.zip
 
