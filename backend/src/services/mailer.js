@@ -1,10 +1,12 @@
 /**
  * mailer.js
  *
- * Gửi email dùng chung cho cả hệ thống, tự chọn 1 trong 2 cách:
- * - Có BREVO_API_KEY → gửi qua Brevo HTTP API (cổng 443). Dùng khi deploy lên Render free,
- *   vì Render free chặn các cổng SMTP 25/465/587.
- * - Không có → gửi qua Gmail SMTP bằng EMAIL_USER + EMAIL_PASS (App Password), như khi chạy local.
+ * Gửi email dùng chung cho cả hệ thống, tự chọn theo biến môi trường (ưu tiên từ trên xuống):
+ * 1. Có BREVO_API_KEY → gửi qua Brevo HTTP API (cổng 443).
+ * 2. Có SMTP_HOST → gửi qua SMTP đó, vd Brevo: smtp-relay.brevo.com cổng 2525
+ *    (SMTP_USER = SMTP login của Brevo, SMTP_PASS = SMTP key xsmtpsib-...).
+ * 3. Không có cả hai → gửi qua Gmail SMTP bằng EMAIL_USER + EMAIL_PASS (App Password), như khi chạy local.
+ * Render free chặn các cổng SMTP 25/465/587, nên khi deploy dùng cách 1 hoặc cách 2 với cổng 2525.
  */
 
 const axios = require('axios');
@@ -15,14 +17,30 @@ const SENDER_NAME = 'Cổng dịch vụ công CSGT';
 const SENDER_EMAIL = process.env.EMAIL_FROM || process.env.EMAIL_USER;
 
 const useBrevo = Boolean(process.env.BREVO_API_KEY);
-const gmailTransporter = !useBrevo && process.env.EMAIL_USER && process.env.EMAIL_PASS
-  ? nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-  })
-  : null;
 
-const isEmailConfigured = Boolean(SENDER_EMAIL && (useBrevo || gmailTransporter));
+function createSmtpTransporter() {
+  if (useBrevo) return null;
+  if (process.env.SMTP_HOST) {
+    const port = Number(process.env.SMTP_PORT) || 2525;
+    return nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    });
+  }
+  if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+    return nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+    });
+  }
+  return null;
+}
+
+const smtpTransporter = createSmtpTransporter();
+
+const isEmailConfigured = Boolean(SENDER_EMAIL && (useBrevo || smtpTransporter));
 
 /** Trả về Promise; ném lỗi nếu gửi thất bại hoặc chưa cấu hình email. */
 async function sendMail({ to, subject, html }) {
@@ -47,7 +65,7 @@ async function sendMail({ to, subject, html }) {
     return;
   }
 
-  await gmailTransporter.sendMail({
+  await smtpTransporter.sendMail({
     from: `"${SENDER_NAME}" <${SENDER_EMAIL}>`,
     to,
     subject,
