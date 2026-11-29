@@ -6,8 +6,8 @@
  */
 
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
 const db = require('../db/knex');
+const { sendMail, isEmailConfigured } = require('./mailer');
 
 const VIOLATION_LABELS = {
   RED_LIGHT: 'Vượt đèn đỏ',
@@ -17,14 +17,6 @@ const VIOLATION_LABELS = {
   HELMET_LESS: 'Không đội mũ bảo hiểm',
   WRONG_WAY: 'Đi ngược chiều',
 };
-
-const emailConfigured = Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS);
-const transporter = emailConfigured
-  ? nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-  })
-  : null;
 
 function formatDateTime(value) {
   return new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -120,11 +112,10 @@ async function createViolationNotification(violationId, trx = db) {
  * Không ném lỗi; gửi thất bại thì ghi một bản ghi EMAIL/FAILED để tra cứu.
  */
 function sendViolationEmail(payload) {
-  if (!transporter || !payload?.email) return;
+  if (!isEmailConfigured || !payload?.email) return;
   const baseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
   const link = `${baseUrl}/citizen/violations/${payload.violationId}`;
-  transporter.sendMail({
-    from: `"Cổng dịch vụ công CSGT" <${process.env.EMAIL_USER}>`,
+  sendMail({
     to: payload.email,
     subject: payload.title,
     html: `

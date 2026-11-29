@@ -1,17 +1,8 @@
 const bcrypt = require('bcryptjs');
-const nodemailer = require('nodemailer');
 const db = require('../../db/knex');
 const { mapOwner, mapDriverLicense } = require('../../utils/mappers');
 const { now, dupMessage, isDup, isDupPrimary, nextCitizenId, findCitizen } = require('./helpers');
-
-// Cấu hình dịch vụ gửi email tự động
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.EMAIL_USER || 'email_cua_ban@gmail.com', // Thay bằng email hệ thống của bạn hoặc cấu hình trong file .env
-    pass: process.env.EMAIL_PASS || 'mat_khau_ung_dung',      // Mật khẩu ứng dụng (App Password) của email
-  },
-});
+const { sendMail } = require('../../services/mailer');
 
 const DEFAULT_CITIZEN_PASSWORD = '123456';
 
@@ -184,8 +175,7 @@ exports.createCitizen = async (req, res) => {
     // --- TỰ ĐỘNG GỬI EMAIL THÔNG BÁO TÀI KHOẢN ---
     const localLoginUrl = `${(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '')}/login`;
 
-    const mailOptions = {
-      from: '"Cổng dịch vụ công CSGT" <csgt@gov.vn>',
+    sendMail({
       to: email,
       subject: 'Thông báo cấp tài khoản Cổng dịch vụ công CSGT',
       html: `
@@ -200,15 +190,9 @@ exports.createCitizen = async (req, res) => {
         <p><a href="${localLoginUrl}" target="_blank">${localLoginUrl}</a></p>
         <p>Trân trọng,<br/>Lực lượng Cảnh sát Giao thông</p>
       `,
-    };
-
-    transporter.sendMail(mailOptions, (error, info) => {
-      if (error) {
-        console.error('Lỗi gửi email tự động cho công dân:', error);
-      } else {
-        console.log('Đã gửi email thành công tới:', email);
-      }
-    });
+    })
+      .then(() => console.log('Đã gửi email thành công tới:', email))
+      .catch((error) => console.error('Lỗi gửi email tự động cho công dân:', error.message));
     // ---------------------------------------------
 
     const created = await db('users').where('id', id).first();
