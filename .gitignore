@@ -30,6 +30,7 @@ ai-service/__pycache__/
 *.pyo
 *.pyd
 .Python
+.pytest_cache/
 
 # File kết quả training (nặng)
 ai-service/*.zip

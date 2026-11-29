@@ -17,6 +17,7 @@
 - [Chạy Trên Máy (Local)](#chạy-trên-máy-local)
 - [Triển Khai (Deploy) Miễn Phí](#triển-khai-deploy-miễn-phí)
 - [Biến Môi Trường](#biến-môi-trường)
+- [Kiểm Thử](#kiểm-thử)
 - [Tài Khoản Mẫu](#tài-khoản-mẫu)
 - [Phân Quyền](#phân-quyền)
 - [Tài Liệu Thiết Kế](#tài-liệu-thiết-kế)
@@ -144,9 +145,11 @@ MySQL 8.0 (local) / TiDB Cloud (tương thích MySQL, khi deploy), Docker Compos
 DoAnTotNghiep/
 ├── docker-compose.yml               # MySQL + Backend + AI Service
 ├── docs/                            # Tài liệu thiết kế (ERD, use case, activity, sequence, giao diện)
+│   └── NguyenSyHuyHoang_DATN.docx   # Báo cáo đồ án (Phụ lục 2: kết quả kiểm thử tự động)
 │
 ├── frontend/                        # React + TypeScript SPA
 │   ├── vercel.json                  # Rewrite mọi đường dẫn về index.html khi deploy trên Vercel
+│   ├── test/                        # format.test.ts — kiểm thử hàm định dạng (node:test)
 │   └── src/
 │       ├── components/              # AppShell, ui, ChangePasswordModal, PlateImageUpload,
 │       │                            # LiveFeed, RedLightVideo, NotificationBell, DriverLicenseList
@@ -162,6 +165,10 @@ DoAnTotNghiep/
 ├── backend/                         # Node.js + Express REST API
 │   ├── knexfile.js                  # Cấu hình DB (có SSL khi DB_SSL=true)
 │   ├── .env.example
+│   ├── test/                        # Kiểm thử node:test (npm test)
+│   │   ├── helpers.js               # Tạo DB kiểm thử, chạy server thật, gọi API
+│   │   ├── unit.test.js             # Kiểm thử đơn vị: mappers, helpers, middleware
+│   │   └── auth / violations / management / admin / citizen .test.js  # Kiểm thử tích hợp API
 │   └── src/
 │       ├── server.js                # Entry point, khởi động vòng đồng bộ giám sát camera
 │       ├── routes/                  # authRoutes, adminRoutes, citizenRoutes, officerRoutes
@@ -187,6 +194,7 @@ DoAnTotNghiep/
     ├── red_light.py                 # Phát hiện vượt đèn đỏ (YOLO + ByteTrack + đọc biển)
     ├── plate_utils.py               # Ghép ký tự thành chuỗi biển số
     ├── bytetrack_traffic.yaml       # Cấu hình tracker
+    ├── tests/                       # pytest: test_plate_utils, test_red_light, test_api
     └── models/                      # detect_plate.pt, read_characters.pt, yolo11n.pt
 ```
 
@@ -465,6 +473,49 @@ Khi chạy bằng Docker Compose, `docker-compose.yml` ghi đè `PORT`, `DB_*`, 
 
 ---
 
+## Kiểm Thử
+
+Bộ kiểm thử tự động gồm **137 ca trong 10 tệp**. Lần chạy ngày 30/11/2026: tất cả đều đạt, và `npm run build` của frontend cũng thành công. Kết quả chi tiết có trong **Phụ lục 2** của báo cáo [`docs/NguyenSyHuyHoang_DATN.docx`](docs/NguyenSyHuyHoang_DATN.docx).
+
+| Thành phần | Tệp | Phạm vi | Số ca |
+|------------|-----|---------|-------|
+| Backend | `test/unit.test.js` | Mappers, xử lý lỗi trùng, chuẩn hoá biển số, middleware JWT / phân quyền | 19 |
+| | `test/auth.test.js` | Health check, đăng nhập, lịch sử đăng nhập, đổi mật khẩu, đăng xuất, phân quyền | 16 |
+| | `test/violations.test.js` | Danh sách / phân trang vi phạm, hàng đợi AI, xác minh / từ chối, sửa biển, ghi nhận thủ công, biên lai | 21 |
+| | `test/management.test.js` | Cấp tài khoản công dân, đăng ký và sang tên phương tiện, GPLX | 16 |
+| | `test/admin.test.js` | Thống kê, khoá / mở khoá tài khoản, thêm cán bộ | 12 |
+| | `test/citizen.test.js` | Trang chủ công dân, thông báo vi phạm, GPLX, xác nhận phương tiện | 12 |
+| AI Service | `tests/test_plate_utils.py` | Ghép ký tự thành biển số (NMS, biển 1 / 2 hàng, biển nghiêng) | 7 |
+| | `tests/test_red_light.py` | Đèn giả lập / đèn thật, vạch dừng, gộp kết quả đọc biển | 21 |
+| | `tests/test_api.py` | `/health`, `/api/ai/detect-plate`, API giám sát camera | 9 |
+| Frontend | `test/format.test.ts` | Định dạng tiền VND, ngày giờ | 4 |
+
+**Chạy kiểm thử:**
+
+```powershell
+# Backend — cần MySQL Docker (cổng 3309) đang chạy
+docker start DoAnTotNghiep-DB
+cd backend
+npm test
+
+# AI Service — cần pytest và httpx (không có trong requirements.txt)
+cd ../ai-service
+pip install pytest httpx
+python -m pytest tests -v
+
+# Frontend
+cd ../frontend
+npm test
+npm run build
+```
+
+- Kiểm thử tích hợp của backend **xoá và tạo lại database riêng `DoAnTotNghiep_test`** (migrate + seed), rồi chạy `src/server.js` ở một cổng trống. Database phát triển và TiDB không bị ảnh hưởng. Có thể đổi kết nối bằng các biến `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` và `TEST_DB_NAME`.
+- Khi chạy kiểm thử, email bị tắt (không gửi thư tới các địa chỉ trong dữ liệu mẫu), Cloudinary dùng URL giả, và backend không gọi AI Service.
+- Kiểm thử backend và frontend dùng `node:test` có sẵn (cần **Node.js 22 trở lên**), không cài thêm thư viện.
+- Ca nhận diện biển số chỉ dùng ảnh tổng hợp để kiểm tra model phát hiện đúng **vùng biển**, không dùng để đánh giá độ chính xác đọc ký tự.
+
+---
+
 ## Tài Khoản Mẫu
 
 Sau khi chạy seed, mật khẩu mặc định của mọi tài khoản là **`123456`**. Có thể đăng nhập bằng email, CCCD hoặc số điện thoại.
@@ -509,6 +560,7 @@ Tài khoản công dân phải đổi mật khẩu ở lần đăng nhập đầ
 | Sơ đồ hoạt động | [`docs/activity/`](docs/activity/) |
 | Sơ đồ tuần tự | [`docs/sequence/`](docs/sequence/) |
 | Thiết kế giao diện | [`docs/giaodien/`](docs/giaodien/) |
+| Báo cáo đồ án (Phụ lục 2: kết quả kiểm thử) | [`docs/NguyenSyHuyHoang_DATN.docx`](docs/NguyenSyHuyHoang_DATN.docx) |
 
 ---
 
@@ -526,3 +578,4 @@ Tài khoản công dân phải đổi mật khẩu ở lần đăng nhập đầ
 - **AI Service chỉ chạy 1 worker:** trạng thái giám sát camera được giữ trong bộ nhớ của tiến trình
 - **TanStack Router:** `src/routeTree.gen.ts` được sinh tự động khi chạy `npm run dev` / `npm run build`
 - **Build frontend** chạy `tsc` trước `vite build`: lỗi TypeScript sẽ làm build (và deploy Vercel) thất bại
+- **Kiểm thử:** chạy `npm test` trong `backend/` sau mỗi lần sửa API; thêm ca mới vào `backend/test/` (dùng `setupIntegration()` trong `helpers.js` để có DB sạch và server riêng)

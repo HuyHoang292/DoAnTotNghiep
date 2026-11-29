@@ -3,3 +3,5 @@ __pycache__/
 *.py[cod]
 *.zip
 models/vehicles.pt
+tests/
+.pytest_cache/
