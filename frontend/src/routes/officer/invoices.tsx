@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { CircleDollarSign, Clock, FileText, Loader2, Search, TriangleAlert, X } from 'lucide-react'
-import { cancelInvoiceRequest, getOfficerDashboard } from '@/lib/api'
+import { cancelInvoiceRequest, confirmInvoicePaymentRequest, getOfficerDashboard } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 import { INVOICE_STATUS_LABEL, type Invoice, type Vehicle, type Violation } from '@/lib/types'
 import { EmptyState, InvoiceStatusBadge, Modal, PageHeader, PlateTag, StatCard } from '@/components/ui'
+import { PaymentReportsPanel, TextModal } from '@/components/PaymentReportsPanel'
 
 export const Route = createFileRoute('/officer/invoices')({
   component: OfficerInvoices,
@@ -15,6 +16,7 @@ const PAGE_SIZE = 10
 const PAYMENT_METHOD_LABEL: Record<string, string> = {
   CASH: 'Tiền mặt',
   BANK_TRANSFER: 'Chuyển khoản',
+  VIETQR: 'Chuyển khoản VietQR',
   VNPAY: 'VNPay',
   MOMO: 'MoMo',
 }
@@ -30,6 +32,10 @@ function OfficerInvoices() {
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
   const [cancelling, setCancelling] = useState<Invoice | null>(null)
+  const [confirmingPaid, setConfirmingPaid] = useState<Invoice | null>(null)
+
+  const applyInvoice = (updated: Invoice) =>
+    setInvoices((prev) => prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i)))
 
   useEffect(() => {
     let cancelled = false
@@ -108,6 +114,13 @@ function OfficerInvoices() {
         <StatCard label="Chưa thu" value={formatCurrency(outstanding)} icon={<Clock className="h-5 w-5" />} tone="pending" />
         <StatCard label="Quá hạn" value={overdue} icon={<TriangleAlert className="h-5 w-5" />} tone="danger" />
       </div>
+
+      <PaymentReportsPanel
+        onInvoicePaid={(invoice, message) => {
+          applyInvoice(invoice)
+          setNotice(message)
+        }}
+      />
 
       <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
         <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
@@ -206,6 +219,15 @@ function OfficerInvoices() {
                           {(inv.status === 'UNPAID' || inv.status === 'OVERDUE') && (
                             <button
                               type="button"
+                              onClick={() => setConfirmingPaid(inv)}
+                              className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:border-emerald-400"
+                            >
+                              Xác nhận nộp
+                            </button>
+                          )}
+                          {(inv.status === 'UNPAID' || inv.status === 'OVERDUE') && (
+                            <button
+                              type="button"
                               onClick={() => setCancelling(inv)}
                               className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:border-red-400"
                             >
@@ -247,6 +269,26 @@ function OfficerInvoices() {
           </>
         )}
       </div>
+
+      {confirmingPaid && (
+        <TextModal
+          title="Xác nhận đã nộp phạt"
+          description="Dùng khi công dân đã chuyển khoản nhưng chưa gửi báo nộp. Đối chiếu sao kê rồi nhập mã giao dịch."
+          invoice={confirmingPaid}
+          label="Mã giao dịch trên sao kê"
+          placeholder="Ví dụ: FT26334123456789"
+          minLength={4}
+          submitLabel="Xác nhận đã nộp"
+          tone="success"
+          onClose={() => setConfirmingPaid(null)}
+          onSubmit={async (bankRef) => {
+            const res = await confirmInvoicePaymentRequest(confirmingPaid.id, bankRef)
+            applyInvoice(res.invoice)
+            setConfirmingPaid(null)
+            setNotice(res.message)
+          }}
+        />
+      )}
 
       {cancelling && (
         <CancelInvoiceModal

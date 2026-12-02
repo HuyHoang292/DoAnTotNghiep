@@ -5,7 +5,7 @@ import { uploadPlateImageRequest, type PlateImageUploadResult } from '@/lib/api'
 const MAX_SIDE = 1600
 
 // Thu nhỏ ảnh về tối đa 1600px và nén JPEG trước khi gửi để request nhẹ hơn
-function fileToResizedDataUrl(file: File): Promise<string> {
+export function fileToResizedDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()

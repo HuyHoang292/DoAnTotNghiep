@@ -8,6 +8,9 @@ import type {
   SignalConfig,
   StopLine,
   Invoice,
+  PaymentReport,
+  PaymentReportStatus,
+  VietQrInfo,
   LoginHistoryEntry,
   Vehicle,
   VehicleOwner,
@@ -115,6 +118,47 @@ export async function getCitizenDashboard() {
     violations: Violation[]
     invoices: Invoice[]
   }>('/api/citizen/dashboard')
+}
+
+// ─── Nộp phạt bằng chuyển khoản VietQR ───
+export async function getInvoiceVietQrRequest(invoiceId: string) {
+  return apiFetch<VietQrInfo>(`/api/citizen/invoices/${invoiceId}/vietqr`)
+}
+
+export async function listMyPaymentReportsRequest(invoiceId: string) {
+  return apiFetch<{ reports: PaymentReport[] }>(`/api/citizen/invoices/${invoiceId}/payment-reports`)
+}
+
+export async function createPaymentReportRequest(invoiceId: string, receiptImage: string, note?: string) {
+  return apiFetch<{ report: PaymentReport; message: string }>(`/api/citizen/invoices/${invoiceId}/payment-reports`, {
+    method: 'POST',
+    body: JSON.stringify({ receiptImage, note }),
+  })
+}
+
+export async function listPaymentReportsRequest(status: PaymentReportStatus | 'ALL' = 'PENDING') {
+  return apiFetch<{ reports: PaymentReport[] }>(`/api/officer/payment-reports?status=${status}`)
+}
+
+export async function confirmPaymentReportRequest(id: string, bankRef: string) {
+  return apiFetch<{ report: PaymentReport; invoice: Invoice; message: string }>(
+    `/api/officer/payment-reports/${id}/confirm`,
+    { method: 'POST', body: JSON.stringify({ bankRef }) },
+  )
+}
+
+export async function rejectPaymentReportRequest(id: string, reason: string) {
+  return apiFetch<{ report: PaymentReport; message: string }>(`/api/officer/payment-reports/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+export async function confirmInvoicePaymentRequest(invoiceId: string, bankRef: string) {
+  return apiFetch<{ invoice: Invoice; message: string }>(`/api/officer/invoices/${invoiceId}/confirm-payment`, {
+    method: 'POST',
+    body: JSON.stringify({ bankRef }),
+  })
 }
 
 export async function getCitizenNotifications() {

@@ -15,7 +15,7 @@ cloudinary.config({
 });
 
 const FOLDER = process.env.CLOUDINARY_FOLDER || 'doantotnghiep';
-const SUBFOLDERS = ['vehicles', 'violations', 'camera-events'];
+const SUBFOLDERS = ['vehicles', 'violations', 'camera-events', 'payment-receipts'];
 const DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
 
 function isConfigured() {
@@ -45,13 +45,22 @@ function isStoredVideoUrl(value) {
  * Trả về { url, publicId }.
  */
 async function uploadImage(dataUrl, { subfolder = 'violations', publicId } = {}) {
-  if (!isConfigured()) {
+  if (!isConfigured() && process.env.IMAGE_STORAGE_FAKE !== 'true') {
     throw new Error('Chưa cấu hình Cloudinary (CLOUDINARY_* trong .env).');
   }
   if (!isDataUrlImage(dataUrl)) {
     throw new Error('Ảnh không hợp lệ (chỉ hỗ trợ JPG, PNG, WEBP).');
   }
   const folder = SUBFOLDERS.includes(subfolder) ? subfolder : 'violations';
+
+  // Chỉ dùng cho kiểm thử tự động (test/helpers.js bật): không gọi Cloudinary thật, trả URL giả cùng định dạng
+  if (process.env.IMAGE_STORAGE_FAKE === 'true') {
+    const id = publicId || require('crypto').randomUUID();
+    return {
+      url: `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/${FOLDER}/${folder}/${id}.jpg`,
+      publicId: `${FOLDER}/${folder}/${id}`,
+    };
+  }
 
   const result = await cloudinary.uploader.upload(dataUrl, {
     folder: `${FOLDER}/${folder}`,

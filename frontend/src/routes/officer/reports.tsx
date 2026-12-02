@@ -17,7 +17,7 @@ import {
 } from 'recharts'
 import { CircleDollarSign, Download, ShieldCheck, TrendingUp, TriangleAlert } from 'lucide-react'
 import { getOfficerDashboard } from '@/lib/api'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, formatRangeLabel, rangeStart } from '@/lib/format'
 import { VIOLATION_TYPE_LABEL, type Camera, type Invoice, type Violation, type ViolationType } from '@/lib/types'
 import { EmptyState, PageHeader, StatCard } from '@/components/ui'
 
@@ -72,7 +72,7 @@ function OfficerReports() {
     }
   }, [])
 
-  const from = useMemo(() => (range === 'all' ? 0 : Date.now() - Number(range) * DAY), [range])
+  const from = useMemo(() => (range === 'all' ? 0 : +rangeStart(Number(range))), [range])
   const vList = useMemo(() => violations.filter((v) => +new Date(v.detectedAt) >= from), [violations, from])
   const iList = useMemo(
     () => invoices.filter((i) => i.status !== 'CANCELLED' && +new Date(i.issueDate ?? 0) >= from),
@@ -91,13 +91,17 @@ function OfficerReports() {
 
   const byDay = useMemo(() => {
     const map = new Map<number, { violations: number; paid: number }>()
+    // Kỳ ngắn: hiện đủ từng ngày trong kỳ, kể cả ngày không có vi phạm
+    if (range !== 'all' && Number(range) <= 14) {
+      for (let t = from; t <= Date.now(); t += DAY) map.set(dayKey(new Date(t).toISOString()), { violations: 0, paid: 0 })
+    }
     const bump = (key: number, field: 'violations' | 'paid') => {
       const cur = map.get(key) ?? { violations: 0, paid: 0 }
       cur[field] += 1
       map.set(key, cur)
     }
     vList.forEach((v) => bump(dayKey(v.detectedAt), 'violations'))
-    paid.forEach((i) => i.paidAt && bump(dayKey(i.paidAt), 'paid'))
+    paid.forEach((i) => i.paidAt && +new Date(i.paidAt) >= from && bump(dayKey(i.paidAt), 'paid'))
     return [...map.entries()]
       .sort(([a], [b]) => a - b)
       .slice(-14)
@@ -105,7 +109,7 @@ function OfficerReports() {
         name: new Date(key).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
         ...v,
       }))
-  }, [vList, paid])
+  }, [vList, paid, range, from])
   const byType = useMemo(
     () =>
       (Object.keys(VIOLATION_TYPE_LABEL) as ViolationType[]).map((t) => {
@@ -133,7 +137,7 @@ function OfficerReports() {
   const exportCsv = () => {
     const rows: string[][] = [
       ['Chỉ tiêu', 'Giá trị'],
-      ['Kỳ báo cáo', RANGES.find((r) => r.key === range)?.label ?? ''],
+      ['Kỳ báo cáo', range === 'all' ? 'Tất cả' : `${RANGES.find((r) => r.key === range)?.label} (${formatRangeLabel(Number(range))})`],
       ['Tổng vi phạm', String(vList.length)],
       ['Bị từ chối', String(rejected)],
       ['Tỷ lệ AI chính xác (%)', String(accuracy)],
@@ -171,7 +175,7 @@ function OfficerReports() {
           </button>
         }
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {RANGES.map((r) => (
           <button
             key={r.key}
@@ -186,6 +190,11 @@ function OfficerReports() {
             {r.label}
           </button>
         ))}
+        {range !== 'all' && (
+          <span className="text-sm text-slate-500">
+            Kỳ báo cáo: <span className="font-semibold text-slate-700">{formatRangeLabel(Number(range))}</span>
+          </span>
+        )}
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
