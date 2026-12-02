@@ -31,3 +31,14 @@ export function formatDate(value: string | Date) {
     year: 'numeric',
   })
 }
+
+/** Khoảng ngày của kỳ thống kê "N ngày" tính cả hôm nay, ví dụ "24/11/2026 – 30/11/2026". */
+export function rangeStart(days: number, now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  start.setDate(start.getDate() - (days - 1))
+  return start
+}
+
+export function formatRangeLabel(days: number, now = new Date()) {
+  return `${formatDate(rangeStart(days, now))} – ${formatDate(now)}`
+}

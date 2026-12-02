@@ -4,6 +4,7 @@ const authMiddleware = require('../middlewares/authMiddleware');
 const requireRoles = require('../middlewares/roleMiddleware');
 const officerController = require('../controllers/officerController');
 const violationController = require('../controllers/violationController');
+const paymentReportController = require('../controllers/paymentReportController');
 
 router.use(authMiddleware, requireRoles('OFFICER', 'ADMIN'));
 router.get('/dashboard', officerController.getDashboard);
@@ -41,5 +42,11 @@ router.post('/violations/:id/reject', violationController.rejectViolation);
 router.patch('/violations/:id/plate', violationController.updatePlate);
 router.post('/violations/:id/invoice', violationController.createInvoice);
 router.post('/invoices/:id/cancel', violationController.cancelInvoice);
+
+// Xác nhận nộp phạt chuyển khoản VietQR
+router.get('/payment-reports', paymentReportController.listPaymentReports);
+router.post('/payment-reports/:id/confirm', paymentReportController.confirmPaymentReport);
+router.post('/payment-reports/:id/reject', paymentReportController.rejectPaymentReport);
+router.post('/invoices/:id/confirm-payment', paymentReportController.confirmInvoicePaymentDirect);
 
 module.exports = router;

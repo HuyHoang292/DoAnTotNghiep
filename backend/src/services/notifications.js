@@ -141,4 +141,51 @@ function sendViolationEmail(payload) {
   });
 }
 
-module.exports = { createViolationNotification, sendViolationEmail, mapNotification };
+/**
+ * Ghi thông báo liên quan tới một hóa đơn (xác nhận / từ chối báo nộp phạt) cho công dân.
+ * Truyền trx để chạy chung giao dịch với lệnh cập nhật; trả dữ liệu để gửi email sau khi commit.
+ */
+async function createInvoiceNotification({ userId, invoiceId, title, message }, trx = db) {
+  const user = await trx('users').where('id', userId).select('id', 'full_name', 'email').first();
+  if (!user) return null;
+  await trx('notifications').insert({
+    id: crypto.randomUUID(),
+    user_id: user.id,
+    invoice_id: invoiceId,
+    channel: 'APP_PUSH',
+    title,
+    message,
+    status: 'SENT',
+    sent_at: new Date(),
+    is_read: false,
+    created_at: new Date(),
+  });
+  return { userId: user.id, invoiceId, email: user.email, fullName: user.full_name, title, message };
+}
+
+/** Gửi email về hóa đơn, chỉ gọi sau khi commit, không ném lỗi. */
+function sendInvoiceEmail(payload) {
+  if (!isEmailConfigured || !payload?.email) return;
+  const baseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const link = `${baseUrl}/citizen/invoices/${payload.invoiceId}`;
+  sendMail({
+    to: payload.email,
+    subject: payload.title,
+    html: `
+      <h3>Xin chào ${escapeHtml(payload.fullName)},</h3>
+      <p>${escapeHtml(payload.message)}</p>
+      <p><a href="${link}" target="_blank">Xem biên lai</a></p>
+      <p>Trân trọng,<br/>Lực lượng Cảnh sát Giao thông</p>
+    `,
+  }).catch((error) => {
+    console.error('Send invoice email error:', error.message);
+  });
+}
+
+module.exports = {
+  createViolationNotification,
+  sendViolationEmail,
+  createInvoiceNotification,
+  sendInvoiceEmail,
+  mapNotification,
+};

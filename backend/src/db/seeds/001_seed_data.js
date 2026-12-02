@@ -326,6 +326,7 @@ exports.seed = async function (knex) {
     'login_history',
     'audit_logs',
     'notifications',
+    'payment_reports',
     'invoices',
     'camera_events',
     'violations',

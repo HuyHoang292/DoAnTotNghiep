@@ -32,6 +32,7 @@ const knex = require('knex');
 const knexConfig = require('../knexfile').development;
 
 const SEED_PASSWORD = '123456';
+const TEST_VIETQR = { bin: '970436', accountNo: '0011000123456', accountName: 'KHO BAC NHA NUOC TEST' };
 const ACCOUNTS = {
   admin: '001090000001',
   officer: '001090123456',
@@ -110,6 +111,13 @@ async function startServer() {
       EMAIL_FROM: '',
       BREVO_API_KEY: '',
       SMTP_HOST: '',
+      // Tài khoản nhận tiền phạt giả cho mã VietQR (không phải tài khoản thật)
+      VIETQR_BANK_BIN: TEST_VIETQR.bin,
+      VIETQR_ACCOUNT_NO: TEST_VIETQR.accountNo,
+      VIETQR_ACCOUNT_NAME: TEST_VIETQR.accountName,
+      VIETQR_BANK_NAME: '',
+      // Ảnh bill chuyển khoản không tải lên Cloudinary thật khi kiểm thử
+      IMAGE_STORAGE_FAKE: 'true',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -195,6 +203,7 @@ async function setupIntegration() {
 module.exports = {
   ACCOUNTS,
   SEED_PASSWORD,
+  TEST_VIETQR,
   TEST_DB,
   resetDatabase,
   openDb,

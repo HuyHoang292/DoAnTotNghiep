@@ -27,7 +27,7 @@ import {
   Users,
 } from 'lucide-react'
 import { getAdminStatsRequest } from '@/lib/api'
-import { formatCurrency, formatDateTime } from '@/lib/format'
+import { formatCurrency, formatDateTime, formatRangeLabel } from '@/lib/format'
 import type { AdminStats } from '@/lib/types'
 import { EmptyState, PageHeader, StatCard } from '@/components/ui'
 
@@ -133,7 +133,7 @@ function AdminDashboard() {
   const exportCsv = () => {
     const rows: string[][] = [
       ['Chỉ tiêu', 'Giá trị'],
-      ['Kỳ thống kê', RANGES.find((r) => r.key === range)?.label ?? ''],
+      ['Kỳ thống kê', `${RANGES.find((r) => r.key === range)?.label ?? ''} (${formatRangeLabel(range)})`],
       ['Tổng tài khoản', String(totalAccounts)],
       ['Công dân (hoạt động / bị khóa)', `${citizen.active} / ${citizen.locked}`],
       ['Công an (hoạt động / bị khóa)', `${officer.active} / ${officer.locked}`],
@@ -196,6 +196,9 @@ function AdminDashboard() {
             {r.label}
           </button>
         ))}
+        <span className="text-sm text-slate-500">
+          Kỳ thống kê: <span className="font-semibold text-slate-700">{formatRangeLabel(range)}</span>
+        </span>
         {loading && <span className="text-xs text-slate-400">Đang cập nhật...</span>}
       </div>
 

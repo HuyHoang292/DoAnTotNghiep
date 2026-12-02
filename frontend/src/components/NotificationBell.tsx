@@ -52,7 +52,9 @@ export function NotificationBell() {
       setUnread((count) => Math.max(0, count - 1))
       markNotificationReadRequest(item.id).catch(() => {})
     }
-    if (item.violationId) {
+    if (item.invoiceId) {
+      navigate({ to: '/citizen/invoices/$id', params: { id: item.invoiceId } })
+    } else if (item.violationId) {
       navigate({ to: '/citizen/violations/$id', params: { id: item.violationId } })
     }
   }

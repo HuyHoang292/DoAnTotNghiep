@@ -6,6 +6,7 @@ import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 import type { Invoice, Violation } from '@/lib/types'
 import { VIOLATION_TYPE_LABEL } from '@/lib/types'
 import { EmptyState, InvoiceStatusBadge, PageHeader, ViolationStatusBadge } from '@/components/ui'
+import { VietQrPayment } from '@/components/VietQrPayment'
 
 export const Route = createFileRoute('/citizen/invoices/$id')({
   component: InvoiceDetail,
@@ -129,25 +130,31 @@ function InvoiceDetail() {
           )}
         </div>
 
-        {/* Hướng dẫn */}
-        <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="mb-3 font-semibold text-slate-900">Hướng dẫn nộp phạt</h2>
-          <ol className="list-decimal space-y-2 pl-4 text-sm text-slate-500">
-            <li>Kiểm tra kỹ thông tin biên lai và biển số phương tiện.</li>
-            <li>Đến trực tiếp cơ quan CSGT hoặc sử dụng dịch vụ nộp phạt trực tuyến.</li>
-            <li>Giữ lại biên lai sau khi thanh toán thành công.</li>
-          </ol>
-          {late && (
-            <div className="mt-4 rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">
-              Hóa đơn đã quá hạn nộp. Liên hệ cơ quan chức năng để được hỗ trợ.
-            </div>
-          )}
-          {invoice.status === 'PAID' && (
-            <div className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-700">
-              Hóa đơn đã được thanh toán. Cảm ơn bạn đã chấp hành.
-            </div>
-          )}
-        </aside>
+        <div className="space-y-4">
+          {/* Hướng dẫn */}
+          <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="mb-3 font-semibold text-slate-900">Hướng dẫn nộp phạt</h2>
+            <ol className="list-decimal space-y-2 pl-4 text-sm text-slate-500">
+              <li>Kiểm tra kỹ thông tin biên lai và biển số phương tiện.</li>
+              <li>Quét mã VietQR bằng app ngân hàng để chuyển khoản, giữ nguyên nội dung đã điền sẵn.</li>
+              <li>Gửi ảnh bill chuyển khoản, cán bộ đối chiếu sao kê và xác nhận.</li>
+              <li>Hoặc nộp trực tiếp tại cơ quan CSGT.</li>
+            </ol>
+            {late && (
+              <div className="mt-4 rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+                Hóa đơn đã quá hạn nộp. Bạn vẫn có thể chuyển khoản, hoặc liên hệ cơ quan chức năng để được hỗ trợ.
+              </div>
+            )}
+            {invoice.status === 'PAID' && (
+              <div className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-700">
+                Hóa đơn đã được thanh toán
+                {invoice.paidAt && <> lúc {formatDateTime(invoice.paidAt)}</>}. Cảm ơn bạn đã chấp hành.
+              </div>
+            )}
+          </aside>
+
+          <VietQrPayment invoice={invoice} />
+        </div>
       </div>
     </>
   )
