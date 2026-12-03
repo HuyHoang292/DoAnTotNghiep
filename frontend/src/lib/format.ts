@@ -42,3 +42,15 @@ export function rangeStart(days: number, now = new Date()) {
 export function formatRangeLabel(days: number, now = new Date()) {
   return `${formatDate(rangeStart(days, now))} – ${formatDate(now)}`
 }
+
+/** Date → "YYYY-MM-DD" theo giờ địa phương (giá trị cho <input type="date">). */
+export function toDateInput(value: Date) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+}
+
+/** "YYYY-MM-DD" → Date 00:00 giờ địa phương. */
+export function parseDateInput(value: string) {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}

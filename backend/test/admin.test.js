@@ -24,10 +24,30 @@ describe('Thống kê và danh sách tài khoản', () => {
     assert.equal(res.body.users.byRole.OFFICER.total, 1);
     assert.equal(res.body.users.byRole.CITIZEN.total, 3);
     assert.equal(res.body.users.byRole.CITIZEN.neverChangedPassword, 3);
-    assert.equal(res.body.system.vehicles, 4);
-    assert.equal(res.body.system.violations, 13);
+    // Số liệu nghiệp vụ thuộc trang báo cáo của công an, không lặp lại ở trang quản trị
+    assert.equal(res.body.system, undefined);
+    assert.deepEqual(Object.keys(res.body.adminActions).sort(), ['CREATE_OFFICER', 'LOCK_USER', 'UNLOCK_USER']);
     assert.equal(res.body.logins.byDay.length, 7);
     assert.ok(res.body.logins.success >= 1);
+  });
+
+  test('thống kê theo khoảng ngày tùy chọn từ ngày – đến ngày', async () => {
+    const res = await ctx.api('GET', '/api/admin/stats?from=2026-01-01&to=2026-01-10', { token: admin });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.rangeDays, 10);
+    assert.equal(res.body.rangeFrom, '2026-01-01');
+    assert.equal(res.body.rangeTo, '2026-01-10');
+    assert.equal(res.body.logins.byDay.length, 10);
+    assert.equal(res.body.logins.byDay[0].date, '2026-01-01');
+  });
+
+  test('khoảng ngày không hợp lệ bị từ chối', async () => {
+    const reversed = await ctx.api('GET', '/api/admin/stats?from=2026-02-10&to=2026-02-01', { token: admin });
+    const missing = await ctx.api('GET', '/api/admin/stats?from=2026-02-10', { token: admin });
+    const tooLong = await ctx.api('GET', '/api/admin/stats?from=2024-01-01&to=2026-01-01', { token: admin });
+    assert.equal(reversed.status, 400);
+    assert.equal(missing.status, 400);
+    assert.equal(tooLong.status, 400);
   });
 
   test('tham số days ngoài khoảng 7–365 bị giới hạn', async () => {

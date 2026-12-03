@@ -328,15 +328,19 @@ export type AdminRoleStats = {
   active: number
   locked: number
   neverChangedPassword: number
+  newInRange: number
 }
 
 export type AdminStats = {
   rangeDays: number
+  rangeFrom: string
+  rangeTo: string
   users: {
     byRole: Record<UserRole, AdminRoleStats>
     online: Record<UserRole, number>
     activeInRange: number
   }
+  adminActions: { LOCK_USER: number; UNLOCK_USER: number; CREATE_OFFICER: number }
   logins: {
     success: number
     failed: number
@@ -344,7 +348,6 @@ export type AdminStats = {
     byDay: { date: string; success: number; failed: number }[]
   }
   registrations: { month: string; CITIZEN: number; OFFICER: number }[]
-  system: { vehicles: number; violations: number; invoices: number; paidAmount: number }
   officerWork: { id: string; fullName: string; badgeNumber: string | null; total: number; rejected: number }[]
   recentActions: {
     id: number

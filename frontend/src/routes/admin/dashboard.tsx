@@ -16,31 +16,36 @@ import {
   YAxis,
 } from 'recharts'
 import {
-  Car,
-  CircleDollarSign,
-  Download,
+  ClipboardList,
+  FileDown,
   FileText,
   Lock,
   LogIn,
   ShieldCheck,
   TriangleAlert,
+  UserPlus,
   Users,
 } from 'lucide-react'
 import { getAdminStatsRequest } from '@/lib/api'
-import { formatCurrency, formatDateTime, formatRangeLabel } from '@/lib/format'
+import { useAuth } from '@/lib/auth'
+import { formatDate, formatDateTime } from '@/lib/format'
+import { exportPdfReport } from '@/lib/pdfReport'
 import type { AdminStats } from '@/lib/types'
 import { EmptyState, PageHeader, StatCard } from '@/components/ui'
+import { PeriodFilter, periodLabel, periodSlug, type Period, type PeriodPreset } from '@/components/PeriodFilter'
 
 export const Route = createFileRoute('/admin/dashboard')({
   component: AdminDashboard,
 })
 
-const RANGES = [
-  { key: 7, label: '7 ngày' },
-  { key: 30, label: '30 ngày' },
-  { key: 90, label: '90 ngày' },
-  { key: 365, label: '1 năm' },
-] as const
+const RANGES: readonly PeriodPreset[] = [
+  { key: '7', label: '7 ngày', days: 7 },
+  { key: '30', label: '30 ngày', days: 30 },
+  { key: '90', label: '90 ngày', days: 90 },
+  { key: '365', label: '1 năm', days: 365 },
+]
+// Giới hạn khoảng tùy chọn của máy chủ (adminController.resolveRange)
+const MAX_CUSTOM_DAYS = 366
 
 const FAILURE_REASON_LABEL: Record<string, string> = {
   WRONG_PASSWORD: 'Sai mật khẩu',
@@ -62,14 +67,18 @@ const ROLE_LABEL: Record<string, string> = {
 
 function AdminDashboard() {
   const [stats, setStats] = useState<AdminStats | null>(null)
-  const [range, setRange] = useState<number>(30)
+  const [period, setPeriod] = useState<Period>({ kind: 'preset', key: '30' })
+  const [exporting, setExporting] = useState(false)
+  const { user } = useAuth()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    getAdminStatsRequest(range)
+    getAdminStatsRequest(
+      period.kind === 'custom' ? { from: period.from, to: period.to } : Number(period.key),
+    )
       .then((data) => {
         if (!cancelled) {
           setStats(data)
@@ -85,7 +94,7 @@ function AdminDashboard() {
     return () => {
       cancelled = true
     }
-  }, [range])
+  }, [period])
 
   const loginChart = useMemo(
     () =>
@@ -116,6 +125,10 @@ function AdminDashboard() {
   const totalLocked = citizen.locked + officer.locked
   const totalLogins = stats.logins.success + stats.logins.failed
   const failRate = totalLogins ? Math.round((stats.logins.failed / totalLogins) * 100) : 0
+  const newAccounts = citizen.newInRange + officer.newInRange
+  const { LOCK_USER: locks, UNLOCK_USER: unlocks, CREATE_OFFICER: createdOfficers } = stats.adminActions
+  const totalActions = locks + unlocks + createdOfficers
+  const rangeText = periodLabel(period, RANGES)
 
   const statusPie = [
     { name: 'Công dân hoạt động', value: citizen.active, color: '#2563eb' },
@@ -130,38 +143,113 @@ function AdminDashboard() {
     color: ['#dc2626', '#f59e0b', '#64748b'][i % 3],
   }))
 
-  const exportCsv = () => {
-    const rows: string[][] = [
-      ['Chỉ tiêu', 'Giá trị'],
-      ['Kỳ thống kê', `${RANGES.find((r) => r.key === range)?.label ?? ''} (${formatRangeLabel(range)})`],
-      ['Tổng tài khoản', String(totalAccounts)],
-      ['Công dân (hoạt động / bị khóa)', `${citizen.active} / ${citizen.locked}`],
-      ['Công an (hoạt động / bị khóa)', `${officer.active} / ${officer.locked}`],
-      ['Người dùng đăng nhập trong kỳ', String(stats.users.activeInRange)],
-      ['Lượt đăng nhập thành công', String(stats.logins.success)],
-      ['Lượt đăng nhập thất bại', String(stats.logins.failed)],
-      ['Phương tiện', String(stats.system.vehicles)],
-      ['Vi phạm', String(stats.system.violations)],
-      ['Biên lai', String(stats.system.invoices)],
-      ['Đã thu (đ)', String(stats.system.paidAmount)],
-      [],
-      ['Cán bộ', 'Số hiệu', 'Hồ sơ đã xử lý', 'Bác bỏ'],
-      ...stats.officerWork.map((o) => [o.fullName, o.badgeNumber ?? '', String(o.total), String(o.rejected)]),
-    ]
-    const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n')
-    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `thong-ke-he-thong-${range}-ngay.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+  const exportPdf = async () => {
+    setExporting(true)
+    try {
+      const roleRow = (label: string, r: typeof citizen) => [
+        label,
+        String(r.total),
+        String(r.active),
+        String(r.locked),
+        String(r.neverChangedPassword),
+        String(r.newInRange),
+      ]
+      await exportPdfReport({
+        title: 'Báo cáo thống kê quản trị hệ thống',
+        period: rangeText,
+        exportedBy: user ? `${user.fullName} (Quản trị viên)` : undefined,
+        filename: `thong-ke-he-thong-${periodSlug(period, RANGES)}.pdf`,
+        sections: [
+          {
+            kind: 'summary',
+            heading: '1. Tổng hợp chung',
+            items: [
+              ['Tổng số tài khoản', String(totalAccounts)],
+              ['Tài khoản đang bị khóa', String(totalLocked)],
+              ['Đang trực tuyến (công dân / công an)', `${online.CITIZEN} / ${online.OFFICER}`],
+              ['Tài khoản mới trong kỳ', String(newAccounts)],
+              ['Người dùng đăng nhập trong kỳ', String(stats.users.activeInRange)],
+              ['Lượt đăng nhập thành công', String(stats.logins.success)],
+              ['Lượt đăng nhập thất bại', `${stats.logins.failed} (${failRate}%)`],
+              ['Thao tác quản trị trong kỳ', String(totalActions)],
+              ['   – Khóa tài khoản', String(locks)],
+              ['   – Mở khóa tài khoản', String(unlocks)],
+              ['   – Tạo tài khoản công an', String(createdOfficers)],
+            ],
+          },
+          {
+            kind: 'table',
+            heading: '2. Tài khoản theo vai trò',
+            head: ['Vai trò', 'Tổng', 'Hoạt động', 'Bị khóa', 'Chưa đổi mật khẩu', 'Mới trong kỳ'],
+            align: ['left', 'right', 'right', 'right', 'right', 'right'],
+            rows: [
+              roleRow('Công dân', citizen),
+              roleRow('Công an', officer),
+              roleRow('Quản trị viên', byRole.ADMIN),
+            ],
+          },
+          {
+            kind: 'table',
+            heading: '3. Hoạt động đăng nhập theo ngày',
+            head: ['Ngày', 'Thành công', 'Thất bại'],
+            align: ['left', 'right', 'right'],
+            widths: ['*', 90, 90],
+            rows: stats.logins.byDay
+              .filter((d) => d.success || d.failed)
+              .map((d) => [formatDate(d.date), String(d.success), String(d.failed)]),
+            empty: 'Không có lượt đăng nhập trong kỳ này.',
+            note: 'Chỉ liệt kê các ngày có lượt đăng nhập.',
+          },
+          {
+            kind: 'table',
+            heading: '4. Nguyên nhân đăng nhập thất bại',
+            head: ['Nguyên nhân', 'Số lượt'],
+            align: ['left', 'right'],
+            rows: failurePie.map((f) => [f.name, String(f.value)]),
+            empty: 'Không có lượt đăng nhập thất bại.',
+          },
+          {
+            kind: 'table',
+            heading: '5. Năng suất xử lý vi phạm của cán bộ',
+            head: ['Cán bộ', 'Số hiệu', 'Đã xử lý', 'Xác nhận', 'Bác bỏ'],
+            align: ['left', 'left', 'right', 'right', 'right'],
+            rows: stats.officerWork.map((o) => [
+              o.fullName,
+              o.badgeNumber || '—',
+              String(o.total),
+              String(o.total - o.rejected),
+              String(o.rejected),
+            ]),
+            empty: 'Chưa có hồ sơ nào được xử lý trong kỳ này.',
+          },
+          {
+            kind: 'table',
+            heading: '6. Thao tác quản trị gần đây trong kỳ',
+            head: ['Thời điểm', 'Người thực hiện', 'Thao tác', 'Tài khoản', 'Lý do'],
+            widths: [72, 'auto', 'auto', '*', '*'],
+            rows: stats.recentActions.map((a) => [
+              a.createdAt ? formatDateTime(a.createdAt) : '',
+              a.actorName ?? 'Hệ thống',
+              ACTION_LABEL[a.action] ?? a.action,
+              `${a.targetName ?? '—'}${a.targetRole ? ` (${ROLE_LABEL[a.targetRole] ?? a.targetRole})` : ''}`,
+              a.reason ?? '',
+            ]),
+            empty: 'Không có thao tác quản trị nào trong kỳ này.',
+          },
+        ],
+      })
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Không xuất được file PDF.')
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
     <>
       <PageHeader
         title="Thống kê hệ thống"
-        description="Tổng quan tài khoản, hoạt động đăng nhập và năng suất xử lý của cán bộ."
+        description="Quản trị tài khoản: trạng thái tài khoản, hoạt động đăng nhập, thao tác quản trị và năng suất cán bộ. Số liệu vi phạm và thu phạt xem tại trang báo cáo của công an."
         actions={
           <div className="flex gap-2">
             <Link
@@ -172,35 +260,29 @@ function AdminDashboard() {
             </Link>
             <button
               type="button"
-              onClick={exportCsv}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-blue-400 hover:text-blue-600"
+              onClick={exportPdf}
+              // Khi đang tải hoặc lỗi, số liệu trên màn hình chưa khớp với kỳ đang chọn
+              disabled={exporting || loading || Boolean(error)}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:border-blue-400 hover:text-blue-600 disabled:opacity-60"
             >
-              <Download className="h-4 w-4" /> Xuất CSV
+              <FileDown className="h-4 w-4" /> {exporting ? 'Đang tạo PDF...' : 'Xuất PDF'}
             </button>
           </div>
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        {RANGES.map((r) => (
-          <button
-            key={r.key}
-            type="button"
-            onClick={() => setRange(r.key)}
-            className={`h-9 rounded-xl px-4 text-sm font-medium ${
-              range === r.key
-                ? 'bg-blue-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:border-blue-400'
-            }`}
-          >
-            {r.label}
-          </button>
-        ))}
-        <span className="text-sm text-slate-500">
-          Kỳ thống kê: <span className="font-semibold text-slate-700">{formatRangeLabel(range)}</span>
-        </span>
-        {loading && <span className="text-xs text-slate-400">Đang cập nhật...</span>}
-      </div>
+      <PeriodFilter
+        presets={RANGES}
+        value={period}
+        onChange={setPeriod}
+        maxDays={MAX_CUSTOM_DAYS}
+        extra={
+          <>
+            {loading && <span className="text-xs text-slate-400">Đang cập nhật...</span>}
+            {!loading && error && <span className="text-xs text-red-600">{error}</span>}
+          </>
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -249,16 +331,17 @@ function AdminDashboard() {
           tone="pending"
         />
         <StatCard
-          label="Phương tiện · Vi phạm"
-          value={`${stats.system.vehicles} · ${stats.system.violations}`}
-          hint={`${stats.system.invoices} biên lai đã lập`}
-          icon={<Car className="h-5 w-5" />}
+          label="Tài khoản mới trong kỳ"
+          value={newAccounts}
+          hint={`${citizen.newInRange} công dân · ${officer.newInRange} công an`}
+          icon={<UserPlus className="h-5 w-5" />}
           tone="default"
         />
         <StatCard
-          label="Tổng tiền phạt đã thu"
-          value={formatCurrency(stats.system.paidAmount)}
-          icon={<CircleDollarSign className="h-5 w-5" />}
+          label="Thao tác quản trị trong kỳ"
+          value={totalActions}
+          hint={`${locks} khóa · ${unlocks} mở khóa · ${createdOfficers} tạo cán bộ`}
+          icon={<ClipboardList className="h-5 w-5" />}
           tone="success"
         />
       </div>
@@ -379,11 +462,11 @@ function AdminDashboard() {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-slate-900">Thao tác quản trị gần đây</h2>
+          <h2 className="font-semibold text-slate-900">Thao tác quản trị gần đây trong kỳ</h2>
           <FileText className="h-4 w-4 text-slate-400" />
         </div>
         {stats.recentActions.length === 0 ? (
-          <EmptyState title="Chưa có thao tác nào" />
+          <EmptyState title="Không có thao tác quản trị nào trong kỳ này" />
         ) : (
           <ul className="mt-3 divide-y divide-slate-100">
             {stats.recentActions.map((a) => (

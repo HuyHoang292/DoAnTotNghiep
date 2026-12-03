@@ -577,8 +577,13 @@ export async function createOfficerViolationRequest(data: {
 
 // ============ ADMIN API ============
 
-export async function getAdminStatsRequest(days = 30) {
-  return apiFetch<AdminStats>(`/api/admin/stats?days=${days}`)
+/** Thống kê quản trị theo N ngày gần nhất, hoặc theo khoảng tùy chọn { from, to } dạng YYYY-MM-DD. */
+export async function getAdminStatsRequest(range: number | { from: string; to: string } = 30) {
+  const query =
+    typeof range === 'number'
+      ? `days=${range}`
+      : `from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`
+  return apiFetch<AdminStats>(`/api/admin/stats?${query}`)
 }
 
 export async function listAdminUsersRequest() {
