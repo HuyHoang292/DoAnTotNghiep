@@ -62,15 +62,54 @@ async function nextOfficerId(trx = db) {
 
 // ============ THỐNG KÊ HỆ THỐNG ============
 
+// "YYYY-MM-DD" → Date 00:00 giờ địa phương, sai định dạng → null
+function parseLocalDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 ? d : null;
+}
+
+const MAX_RANGE_DAYS = 366;
+
+/**
+ * Kỳ thống kê: ưu tiên khoảng tùy chọn ?from=YYYY-MM-DD&to=YYYY-MM-DD,
+ * nếu không có thì dùng ?days=N (7–365) tính đến hôm nay.
+ */
+function resolveRange(query) {
+  const from = parseLocalDate(query.from);
+  const to = parseLocalDate(query.to);
+  if (from || to) {
+    if (!from || !to) return { error: 'Vui lòng chọn đủ ngày bắt đầu và ngày kết thúc.' };
+    if (from > to) return { error: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.' };
+    const days = Math.round((to - from) / DAY_MS) + 1;
+    if (days > MAX_RANGE_DAYS) return { error: `Khoảng thống kê tối đa ${MAX_RANGE_DAYS} ngày.` };
+    const until = new Date(to);
+    until.setDate(until.getDate() + 1);
+    return { since: from, until, days };
+  }
+  const days = Math.min(Math.max(Number(query.days) || 30, 7), 365);
+  const since = new Date(Date.now() - (days - 1) * DAY_MS);
+  since.setHours(0, 0, 0, 0);
+  const until = new Date(since);
+  until.setDate(until.getDate() + days);
+  return { since, until, days };
+}
+
 exports.getStats = async (req, res) => {
   try {
-    const days = Math.min(Math.max(Number(req.query.days) || 30, 7), 365);
-    const since = new Date(Date.now() - (days - 1) * DAY_MS);
-    since.setHours(0, 0, 0, 0);
+    const range = resolveRange(req.query);
+    if (range.error) return res.status(400).json({ message: range.error });
+    const { since, until, days } = range;
+    const inRange = (value) => {
+      const t = new Date(value).getTime();
+      return t >= since.getTime() && t < until.getTime();
+    };
 
     const users = await db('users').select('id', 'role', 'status', 'created_at', 'must_change_password');
     const loginRows = await db('login_history')
       .where('logged_in_at', '>=', since)
+      .where('logged_in_at', '<', until)
       .select('user_id', 'status', 'failure_reason', 'logged_in_at');
     const latestSessions = await db('login_history as lh')
       .join(
@@ -81,20 +120,22 @@ exports.getStats = async (req, res) => {
       )
       .select('lh.user_id', 'lh.logged_in_at', 'lh.logged_out_at');
 
-    const [vehicleCount] = await db('vehicles').count({ total: 'id' });
-    const [violationCount] = await db('violations').count({ total: 'id' });
-    const [invoiceAgg] = await db('invoices')
-      .whereNot('status', 'CANCELLED')
-      .select(
-        db.raw('COUNT(*) as total'),
-        db.raw("COALESCE(SUM(CASE WHEN status = 'PAID' THEN amount ELSE 0 END), 0) as paid_amount")
-      );
+    // Số liệu nghiệp vụ (vi phạm, biên lai, tiền phạt) thuộc trang báo cáo của công an;
+    // quản trị viên chỉ theo dõi tài khoản, đăng nhập, thao tác quản trị và năng suất cán bộ.
+    const actionRows = await db('audit_logs')
+      .where('target_table', 'users')
+      .where('created_at', '>=', since)
+      .where('created_at', '<', until)
+      .groupBy('action')
+      .select('action')
+      .count({ total: 'id' });
 
     // Năng suất cán bộ: số hồ sơ vi phạm đã xác minh (kể cả bác bỏ) trong kỳ
     const officerWork = await db('violations as v')
       .join('users as u', 'u.id', 'v.verified_by')
       .whereNotNull('v.verified_by')
       .where('v.verified_at', '>=', since)
+      .where('v.verified_at', '<', until)
       .groupBy('u.id', 'u.full_name', 'u.badge_number')
       .select('u.id', 'u.full_name', 'u.badge_number')
       .count({ total: 'v.id' })
@@ -111,8 +152,12 @@ exports.getStats = async (req, res) => {
         active: list.filter((u) => u.status === 'ACTIVE').length,
         locked: list.filter((u) => u.status !== 'ACTIVE').length,
         neverChangedPassword: list.filter((u) => u.must_change_password).length,
+        newInRange: list.filter((u) => u.created_at && inRange(u.created_at)).length,
       };
     }
+
+    const adminActions = { LOCK_USER: 0, UNLOCK_USER: 0, CREATE_OFFICER: 0 };
+    for (const row of actionRows) adminActions[row.action] = Number(row.total);
 
     const online = { OFFICER: 0, CITIZEN: 0, ADMIN: 0 };
     for (const s of latestSessions) {
@@ -157,6 +202,8 @@ exports.getStats = async (req, res) => {
       .leftJoin('users as actor', 'actor.id', 'a.user_id')
       .leftJoin('users as target', 'target.id', 'a.target_id')
       .where('a.target_table', 'users')
+      .where('a.created_at', '>=', since)
+      .where('a.created_at', '<', until)
       .orderBy('a.created_at', 'desc')
       .limit(10)
       .select('a.id', 'a.action', 'a.created_at', 'a.new_data',
@@ -164,7 +211,10 @@ exports.getStats = async (req, res) => {
 
     return res.json({
       rangeDays: days,
+      rangeFrom: localDayKey(since),
+      rangeTo: localDayKey(until.getTime() - 1),
       users: { byRole, online, activeInRange: activeUsers.size },
+      adminActions,
       logins: {
         success: loginRows.filter((r) => r.status === 'SUCCESS').length,
         failed: loginRows.filter((r) => r.status === 'FAILED').length,
@@ -172,12 +222,6 @@ exports.getStats = async (req, res) => {
         byDay: [...loginsByDay.entries()].map(([date, v]) => ({ date, ...v })),
       },
       registrations,
-      system: {
-        vehicles: Number(vehicleCount?.total ?? 0),
-        violations: Number(violationCount?.total ?? 0),
-        invoices: Number(invoiceAgg?.total ?? 0),
-        paidAmount: Number(invoiceAgg?.paid_amount ?? 0),
-      },
       officerWork: officerWork.map((o) => ({
         id: o.id,
         fullName: o.full_name,
