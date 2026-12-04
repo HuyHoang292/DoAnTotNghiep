@@ -33,6 +33,7 @@ const knexConfig = require('../knexfile').development;
 
 const SEED_PASSWORD = '123456';
 const TEST_VIETQR = { bin: '970436', accountNo: '0011000123456', accountName: 'KHO BAC NHA NUOC TEST' };
+const TEST_SEPAY_KEY = 'test_sepay_webhook_key';
 const ACCOUNTS = {
   admin: '001090000001',
   officer: '001090123456',
@@ -118,6 +119,9 @@ async function startServer() {
       VIETQR_BANK_NAME: '',
       // Ảnh bill chuyển khoản không tải lên Cloudinary thật khi kiểm thử
       IMAGE_STORAGE_FAKE: 'true',
+      // Webhook SePay giả: khoá dùng trong bài kiểm thử, tài khoản theo dõi = VIETQR_ACCOUNT_NO
+      SEPAY_WEBHOOK_KEY: TEST_SEPAY_KEY,
+      SEPAY_ACCOUNT_NO: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -204,6 +208,7 @@ module.exports = {
   ACCOUNTS,
   SEED_PASSWORD,
   TEST_VIETQR,
+  TEST_SEPAY_KEY,
   TEST_DB,
   resetDatabase,
   openDb,

@@ -9,6 +9,8 @@ const authRoutes = require('./routes/authRoutes');
 const citizenRoutes = require('./routes/citizenRoutes');
 const officerRoutes = require('./routes/officerRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const webhookRoutes = require('./routes/webhookRoutes');
+const { describeMailMode } = require('./services/mailer');
 const { startMonitoringLoop } = require('./services/cameraMonitoring');
 
 const app = express();
@@ -28,6 +30,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/citizen', citizenRoutes);
 app.use('/api/officer', officerRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/webhooks', webhookRoutes);
 
 // 3. Health Check endpoint
 app.get('/health', (req, res) => {
@@ -61,4 +64,5 @@ app.listen(PORT, () => {
   console.log(`✅ Backend Server đang chạy tại: http://localhost:${PORT}`);
   console.log(`✅ Health check: http://localhost:${PORT}/health`);
   console.log(`✅ API base: http://localhost:${PORT}/api`);
+  console.log(`📧 Email: ${describeMailMode()}`);
 });

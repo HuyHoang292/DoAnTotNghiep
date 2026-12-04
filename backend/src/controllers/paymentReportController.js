@@ -14,6 +14,9 @@
  *     - Không khớp → POST /api/officer/payment-reports/:id/reject (ghi lý do) → công dân được báo để nộp lại.
  *     Công dân chuyển khoản mà không báo: cán bộ xác nhận thẳng trên hóa đơn
  *     POST /api/officer/invoices/:id/confirm-payment.
+ *
+ * Khi bật SePay (SEPAY_WEBHOOK_KEY), giao dịch khớp mã biên lai và số tiền được hệ thống tự xác nhận
+ * (xem services/sepayWebhook.js); luồng báo nộp ở đây là phương án dự phòng.
  */
 
 const crypto = require('crypto');
@@ -22,17 +25,14 @@ const vietqr = require('../services/vietqr');
 const { uploadImage, isDataUrlImage } = require('../services/imageStorage');
 const { createInvoiceNotification, sendInvoiceEmail } = require('../services/notifications');
 const { mapInvoice } = require('../utils/mappers');
-
-const PAYABLE = ['UNPAID', 'OVERDUE'];
+const {
+  PAYABLE, findInvoice, payableError, confirmInvoicePayment,
+} = require('../services/invoicePayment');
 
 function toIso(value) {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function formatCurrency(value) {
-  return `${Number(value).toLocaleString('vi-VN')} đ`;
 }
 
 function mapPaymentReport(row) {
@@ -59,24 +59,6 @@ function mapPaymentReport(row) {
     ownerName: row.owner_name ?? undefined,
     violationType: row.violation_type ?? undefined,
   };
-}
-
-/** Hóa đơn kèm loại vi phạm, biển số và chủ xe; lọc theo chủ xe nếu truyền ownerId. */
-function findInvoice(invoiceId, { ownerId, trx = db } = {}) {
-  const query = trx('invoices as i')
-    .join('violations as v', 'v.id', 'i.violation_id')
-    .join('vehicles as veh', 'veh.id', 'v.vehicle_id')
-    .join('users as u', 'u.id', 'veh.owner_id')
-    .where('i.id', invoiceId)
-    .select('i.*', 'v.violation_type', 'veh.license_plate', 'veh.owner_id', 'u.full_name as owner_name');
-  if (ownerId) query.andWhere('veh.owner_id', ownerId);
-  return query.first();
-}
-
-function payableError(invoice) {
-  if (invoice.status === 'PAID') return 'Hóa đơn đã được thanh toán.';
-  if (invoice.status === 'CANCELLED') return 'Hóa đơn đã bị huỷ, không thể thanh toán.';
-  return null;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -229,68 +211,6 @@ function readBankRef(body) {
   return bankRef;
 }
 
-/**
- * Xác nhận hóa đơn đã nộp (dùng chung cho xác nhận theo báo nộp và xác nhận thẳng trên hóa đơn).
- * Mọi thay đổi trong một giao dịch: hóa đơn PAID, các báo nộp đang chờ → CONFIRMED, audit log, thông báo.
- * Trả về { error, status } khi không thực hiện được.
- */
-async function confirmInvoicePayment({ invoiceId, reportId, bankRef, officer, ip }) {
-  let notification = null;
-  const result = await db.transaction(async (trx) => {
-    const invoice = await findInvoice(invoiceId, { trx });
-    if (!invoice) return { status: 404, error: 'Không tìm thấy hóa đơn.' };
-
-    if (reportId) {
-      const report = await trx('payment_reports').where('id', reportId).forUpdate().first();
-      if (!report || report.status !== 'PENDING') {
-        return { status: 409, error: 'Báo nộp này đã được xử lý.' };
-      }
-    }
-
-    // Điều kiện trạng thái nằm trong câu UPDATE: hai cán bộ cùng xác nhận thì chỉ một người thành công
-    const now = new Date();
-    const changed = await trx('invoices')
-      .where('id', invoiceId)
-      .whereIn('status', PAYABLE)
-      .update({
-        status: 'PAID',
-        payment_method: 'VIETQR',
-        transaction_id: bankRef,
-        paid_at: now,
-        updated_at: now,
-      });
-    if (changed === 0) {
-      return { status: 409, error: payableError(invoice) || 'Hóa đơn không ở trạng thái chờ nộp.' };
-    }
-
-    await trx('payment_reports')
-      .where({ invoice_id: invoiceId, status: 'PENDING' })
-      .update({ status: 'CONFIRMED', bank_ref: bankRef, reviewed_by: officer.id, reviewed_at: now, updated_at: now });
-
-    await trx('audit_logs').insert({
-      user_id: officer.id,
-      action: 'CONFIRM_PAYMENT',
-      target_table: 'invoices',
-      target_id: invoiceId,
-      old_data: JSON.stringify({ status: invoice.status }),
-      new_data: JSON.stringify({ status: 'PAID', method: 'VIETQR', bankRef, reportId: reportId || null }),
-      ip_address: ip || null,
-    });
-
-    notification = await createInvoiceNotification({
-      userId: invoice.owner_id,
-      invoiceId,
-      title: `Nộp phạt thành công biên lai ${invoice.invoice_code}`,
-      message: `Cán bộ CSGT đã xác nhận bạn nộp ${formatCurrency(invoice.amount)} cho biên lai ${invoice.invoice_code} `
-        + `(phương tiện ${invoice.license_plate}) bằng chuyển khoản, mã giao dịch ${bankRef}. Cảm ơn bạn đã chấp hành.`,
-    }, trx);
-    return { ok: true };
-  });
-
-  if (result.ok && notification) sendInvoiceEmail(notification);
-  return result;
-}
-
 // POST /api/officer/payment-reports/:id/confirm   body: { bankRef }
 exports.confirmPaymentReport = async (req, res) => {
   try {
@@ -302,7 +222,7 @@ exports.confirmPaymentReport = async (req, res) => {
     if (!report) return res.status(404).json({ message: 'Không tìm thấy báo nộp.' });
 
     const result = await confirmInvoicePayment({
-      invoiceId: report.invoice_id, reportId: report.id, bankRef, officer: req.user, ip: req.ip,
+      invoiceId: report.invoice_id, reportId: report.id, bankRef, officer: req.user, source: 'OFFICER', ip: req.ip,
     });
     if (!result.ok) return res.status(result.status).json({ message: result.error });
 
@@ -329,7 +249,7 @@ exports.confirmInvoicePaymentDirect = async (req, res) => {
       return res.status(400).json({ message: 'Nhập mã giao dịch trên sao kê ngân hàng (4–100 ký tự).' });
     }
     const result = await confirmInvoicePayment({
-      invoiceId: req.params.id, bankRef, officer: req.user, ip: req.ip,
+      invoiceId: req.params.id, bankRef, officer: req.user, source: 'OFFICER', ip: req.ip,
     });
     if (!result.ok) return res.status(result.status).json({ message: result.error });
 

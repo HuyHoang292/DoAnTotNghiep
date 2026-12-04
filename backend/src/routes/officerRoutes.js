@@ -5,6 +5,7 @@ const requireRoles = require('../middlewares/roleMiddleware');
 const officerController = require('../controllers/officerController');
 const violationController = require('../controllers/violationController');
 const paymentReportController = require('../controllers/paymentReportController');
+const bankTransactionController = require('../controllers/bankTransactionController');
 
 router.use(authMiddleware, requireRoles('OFFICER', 'ADMIN'));
 router.get('/dashboard', officerController.getDashboard);
@@ -48,5 +49,10 @@ router.get('/payment-reports', paymentReportController.listPaymentReports);
 router.post('/payment-reports/:id/confirm', paymentReportController.confirmPaymentReport);
 router.post('/payment-reports/:id/reject', paymentReportController.rejectPaymentReport);
 router.post('/invoices/:id/confirm-payment', paymentReportController.confirmInvoicePaymentDirect);
+
+// Giao dịch ngân hàng SePay báo về mà hệ thống chưa tự khớp được
+router.get('/bank-transactions', bankTransactionController.listBankTransactions);
+router.post('/bank-transactions/:id/assign', bankTransactionController.assignBankTransaction);
+router.post('/bank-transactions/:id/dismiss', bankTransactionController.dismissBankTransaction);
 
 module.exports = router;
