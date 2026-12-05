@@ -111,6 +111,7 @@ async function startServer() {
       EMAIL_PASS: '',
       EMAIL_FROM: '',
       BREVO_API_KEY: '',
+      GMAIL_REFRESH_TOKEN: '',
       SMTP_HOST: '',
       // Tài khoản nhận tiền phạt giả cho mã VietQR (không phải tài khoản thật)
       VIETQR_BANK_BIN: TEST_VIETQR.bin,
