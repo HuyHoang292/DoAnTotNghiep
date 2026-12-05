@@ -36,6 +36,8 @@ CLOSEUP_PADDING = 0.15  # Chừa viền quanh ảnh cận để không cắt m�
 CLOSEUP_MIN_WIDTH = 480
 DUPLICATE_SECONDS = 1.5
 DUPLICATE_IOU = 0.3
+# Vị trí biển hậu trong khung xe (theo tỉ lệ khung): giữa theo chiều ngang, phía dưới theo chiều dọc
+PLATE_EXPECTED_Y = 0.75
 
 # Đèn LED đang sáng: điểm ảnh rất sáng và đậm màu (OpenCV: H 0-180)
 LAMP_LOW = np.array((0, 90, 170))
@@ -128,16 +130,44 @@ class StopLine:
         return 0 <= u <= 1
 
 
+def _owned_plate(boxes, crop):
+    """
+    Chọn biển số của chính xe này trong ảnh cắt. Ảnh cắt của xe to (ô tô, xe tải) hay lẫn biển của
+    xe máy đi cạnh hoặc phía trước, đọc chung thì biển xe kia bị gán cho xe này, nên:
+      - tâm biển phải nằm trong khung xe (không tính phần viền chừa thêm khi cắt ảnh);
+      - tâm biển nằm trong khung của một xe khác nhỏ hơn thì đó là biển của xe kia;
+      - còn nhiều biển thì lấy biển gần vị trí biển hậu nhất (giữa, phía dưới khung xe).
+    """
+    ox1, oy1, ox2, oy2 = crop['own']
+    width, height = max(ox2 - ox1, 1), max(oy2 - oy1, 1)
+    own_area = width * height
+    best, best_score = None, None
+    for x1, y1, x2, y2, conf in boxes:
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        if not (ox1 <= cx <= ox2 and oy1 <= cy <= oy2):
+            continue
+        if any(bx1 <= cx <= bx2 and by1 <= cy <= by2 and (bx2 - bx1) * (by2 - by1) < own_area
+               for bx1, by1, bx2, by2 in crop['others']):
+            continue
+        score = conf - abs(cx - (ox1 + ox2) / 2) / width - abs(cy - (oy1 + PLATE_EXPECTED_Y * height)) / height
+        if best_score is None or score > best_score:
+            best, best_score = (x1, y1, x2, y2), score
+    return best
+
+
 def _read_plates(crop, plate_model, char_model):
-    """Đọc mọi biển số trong ảnh crop của xe, trả về danh sách gồm chuỗi ký tự, độ tin cậy và ảnh biển."""
+    """Đọc biển số của xe trong ảnh cắt, trả về danh sách gồm chuỗi ký tự, độ tin cậy và ảnh biển."""
+    image = crop['image']
     readings = []
     with plate_lock:
-        for box in plate_model(crop, conf=0.4, verbose=False)[0].boxes:
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
-            plate_crop = crop[y1:y2, x1:x2]
+        boxes = [(*map(int, box.xyxy[0]), float(box.conf[0])) for box in plate_model(image, conf=0.4, verbose=False)[0].boxes]
+        owned = _owned_plate(boxes, crop)
+        if owned is not None:
+            x1, y1, x2, y2 = owned
+            plate_crop = image[y1:y2, x1:x2]
             if plate_crop.size == 0:
-                continue
-            closeup = _pad_crop(crop, x1, y1, x2, y2).copy()
+                return readings
+            closeup = _pad_crop(image, x1, y1, x2, y2).copy()
             # Đọc trên vùng biển sát viền (phần viền của ảnh cận làm model đọc sai), cả bản gốc lẫn bản
             # tăng tương phản: biển tối hoặc mờ thường chỉ đọc đủ ký tự ở một trong hai bản.
             # Giữ cả lần đọc thiếu ký tự vì ảnh vẫn giúp người xem.
@@ -174,10 +204,19 @@ def _area(image):
     return image.shape[0] * image.shape[1]
 
 
-def _crop_vehicle(frame, box):
+def _crop_vehicle(frame, box, frame_boxes=()):
+    """Cắt ảnh xe, kèm khung của chính xe và của các xe khác trong cùng khung hình (toạ độ theo ảnh cắt)."""
     x1, y1, x2, y2 = box
     pad_x, pad_y = int((x2 - x1) * 0.05), int((y2 - y1) * 0.05)
-    return frame[max(0, y1 - pad_y):y2 + pad_y, max(0, x1 - pad_x):x2 + pad_x].copy()
+    left, top = max(0, x1 - pad_x), max(0, y1 - pad_y)
+    image = frame[top:y2 + pad_y, left:x2 + pad_x].copy()
+    height, width = image.shape[:2]
+    others = [
+        (bx1 - left, by1 - top, bx2 - left, by2 - top)
+        for bx1, by1, bx2, by2 in frame_boxes
+        if (bx1, by1, bx2, by2) != tuple(box) and bx2 > left and bx1 < left + width and by2 > top and by1 < top + height
+    ]
+    return {'image': image, 'own': (x1 - left, y1 - top, x2 - left, y2 - top), 'others': others}
 
 
 def _iou(box, other):
@@ -254,17 +293,21 @@ class RedLightDetector:
 
         self.boxes = []
         if results.id is not None:
-            for raw_box, raw_id, raw_cls, raw_conf in zip(results.xyxy, results.id, results.cls, results.conf):
-                self._update_track(
-                    frame, t, tuple(map(int, raw_box)), int(raw_id), int(raw_cls), float(raw_conf),
-                )
+            # Lấy hết khung xe trong khung hình trước, để khi cắt ảnh từng xe biết biển nào thuộc xe khác
+            detections = [
+                (tuple(map(int, raw_box)), int(raw_id), int(raw_cls), float(raw_conf))
+                for raw_box, raw_id, raw_cls, raw_conf in zip(results.xyxy, results.id, results.cls, results.conf)
+            ]
+            frame_boxes = [box for box, *_ in detections]
+            for box, track_id, class_id, confidence in detections:
+                self._update_track(frame, t, box, track_id, class_id, confidence, frame_boxes)
 
         for track_id in [k for k, v in self.tracks.items() if t - v['last_seen'] > TRACK_TTL_SECONDS]:
             del self.tracks[track_id]
 
         return self._collect_finished(t)
 
-    def _update_track(self, frame, t, box, track_id, class_id, confidence):
+    def _update_track(self, frame, t, box, track_id, class_id, confidence, frame_boxes=()):
         line = self.line
         # Điểm chạm mặt đường của xe
         x, y = (box[0] + box[2]) / 2, box[3]
@@ -278,7 +321,7 @@ class RedLightDetector:
         track['last_seen'] = t
         track['path'].append((x, y))
 
-        crop = _crop_vehicle(frame, box)
+        crop = _crop_vehicle(frame, box, frame_boxes)
         event = track['event']
         if event is not None:
             if t - event['video_timestamp'] <= PLATE_READ_SECONDS and self.frame_count % 3 == 0:
@@ -311,7 +354,7 @@ class RedLightDetector:
         if any(t - e['video_timestamp'] <= DUPLICATE_SECONDS and _iou(box, e['bbox']) > DUPLICATE_IOU for e in self.recent):
             return
 
-        largest = sorted(track['crops'], key=lambda c: c.shape[0] * c.shape[1], reverse=True)[:PLATE_CROPS_READ]
+        largest = sorted(track['crops'], key=lambda c: _area(c['image']), reverse=True)[:PLATE_CROPS_READ]
         futures = [plate_executor.submit(_read_plates, earlier, self.plate_model, self.char_model) for earlier in largest]
         track['crops'].clear()
 
@@ -325,7 +368,7 @@ class RedLightDetector:
             'frame_size': {'width': frame.shape[1], 'height': frame.shape[0]},
             'snapshot': self._snapshot(frame, box, self.state, t),
             '_futures': futures,
-            '_vehicle_crop': max(largest, key=_area) if largest else crop,
+            '_vehicle_crop': (max(largest, key=lambda c: _area(c['image'])) if largest else crop)['image'],
         }
         track['event'] = event
         self.pending.append(event)

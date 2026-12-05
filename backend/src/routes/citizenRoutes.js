@@ -15,9 +15,8 @@ router.post('/vehicles/:id/approve', citizenController.approveVehicle);
 router.post('/vehicles/:id/request-revision', citizenController.requestRevision);
 router.post('/vehicles/:id/reject', citizenController.rejectVehicle);
 
-// Nộp phạt bằng chuyển khoản VietQR
+// Nộp phạt bằng chuyển khoản VietQR, SePay báo về thì hệ thống tự xác nhận
 router.get('/invoices/:id/vietqr', paymentReportController.getInvoiceVietQr);
-router.get('/invoices/:id/payment-reports', paymentReportController.listMyPaymentReports);
-router.post('/invoices/:id/payment-reports', paymentReportController.createPaymentReport);
+router.get('/invoices/:id/payment-status', paymentReportController.getInvoicePaymentStatus);
 
 module.exports = router;

@@ -234,36 +234,12 @@ export type Invoice = {
   createdAt?: string | null
 }
 
-export type PaymentReportStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED'
-
-export type PaymentReport = {
-  id: string
-  invoiceId: string
-  userId: string | null
-  method: string
-  amount: number
-  transferContent: string
-  citizenNote: string | null
-  receiptUrl: string
-  status: PaymentReportStatus
-  bankRef: string | null
-  reviewedBy: string | null
-  reviewedByName: string | null
-  reviewedAt: string | null
-  rejectReason: string | null
-  createdAt: string | null
-  // Kèm theo khi cán bộ xem danh sách
-  invoiceCode?: string
-  invoiceStatus?: InvoiceStatus
-  licensePlate?: string
-  ownerName?: string
-  violationType?: ViolationType
-}
-
-export const PAYMENT_REPORT_STATUS_LABEL: Record<PaymentReportStatus, string> = {
-  PENDING: 'Chờ cán bộ xác nhận',
-  CONFIRMED: 'Đã xác nhận',
-  REJECTED: 'Bị từ chối',
+export type InvoicePaymentStatus = {
+  status: InvoiceStatus
+  paid: boolean
+  paidAt: string | null
+  paymentMethod: string | null
+  transactionId: string | null
 }
 
 export type VietQrInfo = {
