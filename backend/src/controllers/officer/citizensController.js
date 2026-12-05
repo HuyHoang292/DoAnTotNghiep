@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 const db = require('../../db/knex');
 const { mapOwner, mapDriverLicense } = require('../../utils/mappers');
 const { now, dupMessage, isDup, isDupPrimary, nextCitizenId, findCitizen } = require('./helpers');
-const { sendMail } = require('../../services/mailer');
+const { sendAccountCreatedEmail } = require('../../services/accountEmail');
 
 const DEFAULT_CITIZEN_PASSWORD = '123456';
 
@@ -172,34 +172,19 @@ exports.createCitizen = async (req, res) => {
       }
     }
 
-    // --- TỰ ĐỘNG GỬI EMAIL THÔNG BÁO TÀI KHOẢN ---
-    const localLoginUrl = `${(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '')}/login`;
-
-    sendMail({
-      to: email,
-      subject: 'Thông báo cấp tài khoản Cổng dịch vụ công CSGT',
-      html: `
-        <h3>Xin chào ${fullName},</h3>
-        <p>Tài khoản Cổng dịch vụ công của bạn đã được cơ quan Công an đăng ký thành công.</p>
-        <p><b>Thông tin đăng nhập:</b></p>
-        <ul>
-          <li>Tên đăng nhập (CCCD hoặc SĐT): <b>${nationalId}</b> hoặc <b>${phone}</b></li>
-          <li>Mật khẩu tạm thời: <b>${DEFAULT_CITIZEN_PASSWORD}</b></li>
-        </ul>
-        <p>Bạn vui lòng truy cập đường dẫn sau để đăng nhập và đổi mật khẩu:</p>
-        <p><a href="${localLoginUrl}" target="_blank">${localLoginUrl}</a></p>
-        <p>Trân trọng,<br/>Lực lượng Cảnh sát Giao thông</p>
-      `,
-    })
-      .then(() => console.log('Đã gửi email thành công tới:', email))
-      .catch((error) => console.error('Lỗi gửi email tự động cho công dân:', error.message));
-    // ---------------------------------------------
+    // Gửi tài khoản và mật khẩu tạm thời tới email của công dân (không chờ, lỗi gửi chỉ ghi log)
+    const emailSent = sendAccountCreatedEmail({
+      role: 'CITIZEN', fullName, email, nationalId, phone, temporaryPassword: DEFAULT_CITIZEN_PASSWORD,
+    });
 
     const created = await db('users').where('id', id).first();
     return res.status(201).json({
       user: mapOwner(created),
       temporaryPassword: DEFAULT_CITIZEN_PASSWORD,
-      message: 'Đã đăng ký công dân, lưu đầy đủ địa chỉ và gửi email thông báo thành công.',
+      emailSent,
+      message: emailSent
+        ? 'Đã đăng ký công dân và gửi thông tin đăng nhập qua email.'
+        : `Đã đăng ký công dân. Chưa gửi được email, mật khẩu tạm thời: ${DEFAULT_CITIZEN_PASSWORD}`,
     });
   } catch (error) {
     console.error('Create citizen error:', error);

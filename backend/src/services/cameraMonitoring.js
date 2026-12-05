@@ -19,8 +19,11 @@ const SYNC_INTERVAL_MS = 2000;
 // Video mẫu phát lặp lại: cùng thời điểm và cùng vị trí là xe đã ghi nhận ở vòng trước
 const REPEAT_WINDOW_SECONDS = 0.4;
 const REPEAT_MAX_DISTANCE = 0.08;
-// Cùng một biển số trong khoảng này là một xe bị đếm lại do đổi ID theo dõi
-const SAME_PLATE_WINDOW_SECONDS = 10;
+// Một xe bị tách thành 2 track (đổi ID theo dõi) thì 2 lần ghi nhận cắt vạch gần như cùng lúc và cùng chỗ.
+// Cùng biển nhưng cách xa hơn là 2 xe khác nhau mà AI đọc ra cùng một biển (đọc nhầm biển xe bên cạnh),
+// vẫn phải ghi vi phạm riêng để cán bộ kiểm tra; không gộp chỉ vì trùng biển.
+const SAME_PLATE_WINDOW_SECONDS = 1.5;
+const SAME_PLATE_MAX_DISTANCE = 0.15;
 // detected_plate_text không được rỗng; cán bộ phải nhập lại trước khi xác minh
 const UNREAD_PLATE = 'CHUA-DOC-DUOC';
 
@@ -100,10 +103,13 @@ async function findDuplicate(cameraId, videoUrl, event, plate) {
 
   const center = boxCenter(event.bbox, event.frame_size);
   return nearby.find((row) => {
-    if (plate !== UNREAD_PLATE && row.detected_plate_text === plate) return true;
-    if (Math.abs(row.video_timestamp - event.video_timestamp) > REPEAT_WINDOW_SECONDS) return false;
     const other = boxCenter(parseJson(row.bounding_box), event.frame_size);
-    return Math.hypot(center.x - other.x, center.y - other.y) <= REPEAT_MAX_DISTANCE;
+    const distance = Math.hypot(center.x - other.x, center.y - other.y);
+    // Cùng biển, cùng lúc (trong khoảng truy vấn) và gần nhau: một xe bị đếm 2 lần
+    if (plate !== UNREAD_PLATE && row.detected_plate_text === plate && distance <= SAME_PLATE_MAX_DISTANCE) return true;
+    // Video lặp: cùng thời điểm trong video và cùng vị trí là xe đã ghi nhận ở vòng trước
+    if (Math.abs(row.video_timestamp - event.video_timestamp) > REPEAT_WINDOW_SECONDS) return false;
+    return distance <= REPEAT_MAX_DISTANCE;
   });
 }
 

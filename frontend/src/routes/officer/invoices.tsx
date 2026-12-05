@@ -5,7 +5,6 @@ import { cancelInvoiceRequest, confirmInvoicePaymentRequest, getOfficerDashboard
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 import { INVOICE_STATUS_LABEL, type Invoice, type Vehicle, type Violation } from '@/lib/types'
 import { EmptyState, InvoiceStatusBadge, Modal, PageHeader, PlateTag, StatCard } from '@/components/ui'
-import { PaymentReportsPanel, TextModal } from '@/components/PaymentReportsPanel'
 
 export const Route = createFileRoute('/officer/invoices')({
   component: OfficerInvoices,
@@ -115,12 +114,10 @@ function OfficerInvoices() {
         <StatCard label="Quá hạn" value={overdue} icon={<TriangleAlert className="h-5 w-5" />} tone="danger" />
       </div>
 
-      <PaymentReportsPanel
-        onInvoicePaid={(invoice, message) => {
-          applyInvoice(invoice)
-          setNotice(message)
-        }}
-      />
+      <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        Chuyển khoản VietQR được đối soát tự động qua SePay: khi tiền về khớp mã biên lai và số tiền, hóa đơn tự chuyển
+        sang <b>Đã nộp</b>. Nút "Thu tại chỗ" chỉ dùng khi công dân nộp trực tiếp tại cơ quan.
+      </p>
 
       <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
         <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
@@ -222,7 +219,7 @@ function OfficerInvoices() {
                               onClick={() => setConfirmingPaid(inv)}
                               className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:border-emerald-400"
                             >
-                              Xác nhận nộp
+                              Thu tại chỗ
                             </button>
                           )}
                           {(inv.status === 'UNPAID' || inv.status === 'OVERDUE') && (
@@ -271,15 +268,8 @@ function OfficerInvoices() {
       </div>
 
       {confirmingPaid && (
-        <TextModal
-          title="Xác nhận đã nộp phạt"
-          description="Dùng khi công dân đã chuyển khoản nhưng chưa gửi báo nộp. Đối chiếu sao kê rồi nhập mã giao dịch."
+        <ConfirmPaidModal
           invoice={confirmingPaid}
-          label="Mã giao dịch trên sao kê"
-          placeholder="Ví dụ: FT26334123456789"
-          minLength={4}
-          submitLabel="Xác nhận đã nộp"
-          tone="success"
           onClose={() => setConfirmingPaid(null)}
           onSubmit={async (bankRef) => {
             const res = await confirmInvoicePaymentRequest(confirmingPaid.id, bankRef)
@@ -303,6 +293,80 @@ function OfficerInvoices() {
         />
       )}
     </>
+  )
+}
+
+/** Cán bộ xác nhận tay khi công dân nộp trực tiếp tại cơ quan: nhập số biên lai thu tiền để lưu hồ sơ. */
+function ConfirmPaidModal({
+  invoice,
+  onClose,
+  onSubmit,
+}: {
+  invoice: Invoice
+  onClose: () => void
+  onSubmit: (bankRef: string) => Promise<void>
+}) {
+  const [value, setValue] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  return (
+    <Modal
+      title="Thu tiền phạt tại chỗ"
+      description="Chỉ dùng khi công dân nộp trực tiếp tại cơ quan. Chuyển khoản VietQR được hệ thống tự xác nhận."
+      onClose={onClose}
+    >
+      <div className="mb-3 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+        <p className="font-mono font-semibold text-slate-900">{invoice.invoiceCode}</p>
+        <p className="text-slate-500">Số tiền: {formatCurrency(invoice.amount)}</p>
+      </div>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setFormError('')
+          if (value.trim().length < 4) {
+            setFormError('Số chứng từ tối thiểu 4 ký tự.')
+            return
+          }
+          setSaving(true)
+          try {
+            await onSubmit(value.trim())
+          } catch (err) {
+            setFormError(err instanceof Error ? err.message : 'Thao tác không thành công.')
+          } finally {
+            setSaving(false)
+          }
+        }}
+      >
+        <label className="block text-sm font-medium text-slate-700">Số chứng từ / biên lai thu tiền</label>
+        <input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          maxLength={100}
+          placeholder="Ví dụ: BLTM-2612-0001"
+          className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-blue-500"
+        />
+        {formError && <p className="text-sm text-red-600">{formError}</p>}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+          >
+            Đóng
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            Xác nhận đã thu
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 

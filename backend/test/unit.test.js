@@ -149,3 +149,33 @@ describe('authMiddleware', () => {
     }
   });
 });
+
+describe('Email cấp tài khoản (accountEmail)', () => {
+  const { buildAccountEmail } = require('../src/services/accountEmail');
+  const base = {
+    fullName: 'Trần <Văn> B', email: 'b@example.test', nationalId: '001090999888', phone: '0901234567', temporaryPassword: '123456',
+  };
+
+  test('email cho công an có số hiệu, mật khẩu tạm, yêu cầu đổi mật khẩu và đường dẫn đăng nhập', () => {
+    const { subject, html } = buildAccountEmail({ ...base, role: 'OFFICER', badgeNumber: 'CA-77777' });
+    assert.match(subject, /tài khoản cán bộ/);
+    assert.match(html, /Kính gửi đồng chí/);
+    assert.match(html, /CA-77777/);
+    assert.match(html, /<b>123456<\/b>/);
+    assert.match(html, /001090999888/);
+    assert.match(html, /đổi mật khẩu ngay ở lần đăng nhập đầu tiên/);
+    assert.match(html, /\/login/);
+  });
+
+  test('email cho công dân không có số hiệu công an', () => {
+    const { subject, html } = buildAccountEmail({ ...base, role: 'CITIZEN', badgeNumber: 'CA-1' });
+    assert.match(subject, /Cổng dịch vụ công/);
+    assert.doesNotMatch(html, /Số hiệu công an/);
+  });
+
+  test('họ tên được escape HTML', () => {
+    const { html } = buildAccountEmail({ ...base, role: 'OFFICER' });
+    assert.ok(!html.includes('<Văn>'));
+    assert.match(html, /&#60;Văn&#62;/);
+  });
+});

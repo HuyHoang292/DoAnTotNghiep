@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { getCitizenDashboard } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
-import type { Invoice, Violation } from '@/lib/types'
+import type { Invoice, InvoicePaymentStatus, Violation } from '@/lib/types'
 import { VIOLATION_TYPE_LABEL } from '@/lib/types'
 import { EmptyState, InvoiceStatusBadge, PageHeader, ViolationStatusBadge } from '@/components/ui'
 import { VietQrPayment } from '@/components/VietQrPayment'
@@ -40,6 +40,17 @@ function InvoiceDetail() {
     })()
     return () => { cancelled = true }
   }, [id])
+
+  // SePay báo tiền về → cập nhật ngay trạng thái hóa đơn trên trang
+  const handlePaid = useCallback(
+    (s: InvoicePaymentStatus) =>
+      setInvoices((list) =>
+        list.map((i) =>
+          i.id === id ? { ...i, status: 'PAID', paidAt: s.paidAt, paymentMethod: s.paymentMethod } : i,
+        ),
+      ),
+    [id],
+  )
 
   if (loading) return <p className="text-sm text-slate-500">Đang tải...</p>
   if (error) return <EmptyState title="Lỗi tải dữ liệu" description={error} />
@@ -136,8 +147,8 @@ function InvoiceDetail() {
             <h2 className="mb-3 font-semibold text-slate-900">Hướng dẫn nộp phạt</h2>
             <ol className="list-decimal space-y-2 pl-4 text-sm text-slate-500">
               <li>Kiểm tra kỹ thông tin biên lai và biển số phương tiện.</li>
-              <li>Quét mã VietQR bằng app ngân hàng để chuyển khoản, giữ nguyên nội dung đã điền sẵn.</li>
-              <li>Gửi ảnh bill chuyển khoản, cán bộ đối chiếu sao kê và xác nhận.</li>
+              <li>Quét mã VietQR bằng app ngân hàng để chuyển khoản, giữ nguyên số tiền và nội dung đã điền sẵn.</li>
+              <li>Hệ thống tự nhận giao dịch từ ngân hàng và xác nhận hóa đơn, không cần gửi bill.</li>
               <li>Hoặc nộp trực tiếp tại cơ quan CSGT.</li>
             </ol>
             {late && (
@@ -153,7 +164,7 @@ function InvoiceDetail() {
             )}
           </aside>
 
-          <VietQrPayment invoice={invoice} />
+          <VietQrPayment invoice={invoice} onPaid={handlePaid} />
         </div>
       </div>
     </>

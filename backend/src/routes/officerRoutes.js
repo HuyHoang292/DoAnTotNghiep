@@ -44,10 +44,7 @@ router.patch('/violations/:id/plate', violationController.updatePlate);
 router.post('/violations/:id/invoice', violationController.createInvoice);
 router.post('/invoices/:id/cancel', violationController.cancelInvoice);
 
-// Xác nhận nộp phạt chuyển khoản VietQR
-router.get('/payment-reports', paymentReportController.listPaymentReports);
-router.post('/payment-reports/:id/confirm', paymentReportController.confirmPaymentReport);
-router.post('/payment-reports/:id/reject', paymentReportController.rejectPaymentReport);
+// Chuyển khoản VietQR được SePay tự xác nhận; cán bộ chỉ xác nhận tay khi công dân nộp trực tiếp tại cơ quan
 router.post('/invoices/:id/confirm-payment', paymentReportController.confirmInvoicePaymentDirect);
 
 // Giao dịch ngân hàng SePay báo về mà hệ thống chưa tự khớp được

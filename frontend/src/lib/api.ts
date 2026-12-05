@@ -8,8 +8,7 @@ import type {
   SignalConfig,
   StopLine,
   Invoice,
-  PaymentReport,
-  PaymentReportStatus,
+  InvoicePaymentStatus,
   VietQrInfo,
   LoginHistoryEntry,
   Vehicle,
@@ -125,35 +124,12 @@ export async function getInvoiceVietQrRequest(invoiceId: string) {
   return apiFetch<VietQrInfo>(`/api/citizen/invoices/${invoiceId}/vietqr`)
 }
 
-export async function listMyPaymentReportsRequest(invoiceId: string) {
-  return apiFetch<{ reports: PaymentReport[] }>(`/api/citizen/invoices/${invoiceId}/payment-reports`)
+// Trạng thái thanh toán: trang biên lai gọi định kỳ, SePay báo tiền về thì hóa đơn tự chuyển PAID
+export async function getInvoicePaymentStatusRequest(invoiceId: string) {
+  return apiFetch<InvoicePaymentStatus>(`/api/citizen/invoices/${invoiceId}/payment-status`)
 }
 
-export async function createPaymentReportRequest(invoiceId: string, receiptImage: string, note?: string) {
-  return apiFetch<{ report: PaymentReport; message: string }>(`/api/citizen/invoices/${invoiceId}/payment-reports`, {
-    method: 'POST',
-    body: JSON.stringify({ receiptImage, note }),
-  })
-}
-
-export async function listPaymentReportsRequest(status: PaymentReportStatus | 'ALL' = 'PENDING') {
-  return apiFetch<{ reports: PaymentReport[] }>(`/api/officer/payment-reports?status=${status}`)
-}
-
-export async function confirmPaymentReportRequest(id: string, bankRef: string) {
-  return apiFetch<{ report: PaymentReport; invoice: Invoice; message: string }>(
-    `/api/officer/payment-reports/${id}/confirm`,
-    { method: 'POST', body: JSON.stringify({ bankRef }) },
-  )
-}
-
-export async function rejectPaymentReportRequest(id: string, reason: string) {
-  return apiFetch<{ report: PaymentReport; message: string }>(`/api/officer/payment-reports/${id}/reject`, {
-    method: 'POST',
-    body: JSON.stringify({ reason }),
-  })
-}
-
+// Cán bộ xác nhận tay, chỉ cho ngoại lệ (công dân nộp trực tiếp tại cơ quan)
 export async function confirmInvoicePaymentRequest(invoiceId: string, bankRef: string) {
   return apiFetch<{ invoice: Invoice; message: string }>(`/api/officer/invoices/${invoiceId}/confirm-payment`, {
     method: 'POST',
@@ -276,7 +252,7 @@ export async function createCitizenRequest(payload: {
   city?: string
   province?: string
 }) {
-  return apiFetch<{ user: VehicleOwner; temporaryPassword?: string; message?: string }>(
+  return apiFetch<{ user: VehicleOwner; temporaryPassword?: string; emailSent?: boolean; message?: string }>(
     '/api/officer/citizens',
     { method: 'POST', body: JSON.stringify(payload) },
   )
@@ -614,7 +590,7 @@ export async function createOfficerRequest(payload: {
   city?: string
   province?: string
 }) {
-  return apiFetch<{ user: AdminUser; temporaryPassword?: string; message?: string }>('/api/admin/officers', {
+  return apiFetch<{ user: AdminUser; temporaryPassword?: string; emailSent?: boolean; message?: string }>('/api/admin/officers', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
