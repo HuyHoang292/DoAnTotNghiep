@@ -62,6 +62,8 @@ async function createViolationNotification(violationId, trx = db) {
       'v.detected_at',
       'v.corrected_plate_text',
       'v.detected_plate_text',
+      'v.source',
+      'v.verified_by',
       'veh.license_plate',
       'u.id as user_id',
       'u.full_name',
@@ -81,7 +83,10 @@ async function createViolationNotification(violationId, trx = db) {
   const place = row.location_name ? ` tại ${row.location_name}` : '';
   const title = `Thông báo vi phạm: ${typeLabel}`;
   const message = `Phương tiện biển số ${plate} vi phạm lỗi "${typeLabel}" lúc ${formatDateTime(row.detected_at)}${place}. `
-    + 'Vi phạm đã được cán bộ CSGT xác minh. Vui lòng xem chi tiết và hình ảnh bằng chứng trên Cổng dịch vụ công.';
+    + (row.source === 'AI' && !row.verified_by
+      ? 'Vi phạm đã được hệ thống tự động xác minh (nhận dạng biển số với độ tin cậy cao). '
+      : 'Vi phạm đã được cán bộ CSGT xác minh. ')
+    + 'Vui lòng xem chi tiết và hình ảnh bằng chứng trên Cổng dịch vụ công.';
 
   await trx('notifications').insert({
     id: crypto.randomUUID(),

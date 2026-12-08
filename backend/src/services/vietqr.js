@@ -150,7 +150,7 @@ function buildPayload({ bin, accountNo, amount, content }) {
   return payload + crc16(payload);
 }
 
-/** Đọc lại chuỗi EMVCo thành { id: value } (dùng cho kiểm thử và gỡ lỗi). */
+/** Đọc lại chuỗi EMVCo thành { id: value } (dùng khi gỡ lỗi mã QR). */
 function parsePayload(payload) {
   const out = {};
   let i = 0;

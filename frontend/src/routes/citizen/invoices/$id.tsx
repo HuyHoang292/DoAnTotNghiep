@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { getCitizenDashboard } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
-import type { Invoice, InvoicePaymentStatus, Violation } from '@/lib/types'
+import type { Invoice, InvoicePaymentStatus, Vehicle, Violation } from '@/lib/types'
 import { VIOLATION_TYPE_LABEL } from '@/lib/types'
 import { EmptyState, InvoiceStatusBadge, PageHeader, ViolationStatusBadge } from '@/components/ui'
 import { VietQrPayment } from '@/components/VietQrPayment'
+import { ExportInvoiceButton } from '@/components/ExportInvoiceButton'
+import { useAuth } from '@/lib/auth'
 
 export const Route = createFileRoute('/citizen/invoices/$id')({
   component: InvoiceDetail,
@@ -21,8 +23,10 @@ function InvoiceDetail() {
   const { id } = Route.useParams()
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [violations, setViolations] = useState<Violation[]>([])
+  const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const { user } = useAuth()
 
   useEffect(() => {
     let cancelled = false
@@ -32,6 +36,7 @@ function InvoiceDetail() {
         if (cancelled) return
         setInvoices(data.invoices)
         setViolations(data.violations)
+        setVehicles(data.vehicles)
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Không tải được dữ liệu.')
       } finally {
@@ -65,6 +70,7 @@ function InvoiceDetail() {
   }
 
   const violation = violations.find((v) => v.id === invoice.violationId)
+  const vehicle = violation?.vehicleId ? vehicles.find((v) => v.id === violation.vehicleId) : undefined
   const late = invoice.status === 'UNPAID' && isOverdue(invoice.dueDate)
   const effectiveStatus = late ? 'OVERDUE' : invoice.status
 
@@ -74,12 +80,25 @@ function InvoiceDetail() {
         title={`Biên lai ${invoice.invoiceCode || invoice.id}`}
         description="Chi tiết khoản phạt giao thông."
         actions={
-          <Link
-            to="/citizen/invoices"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-4 w-4" /> Quay lại
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <ExportInvoiceButton
+              data={{
+                invoice,
+                violation,
+                plate: vehicle?.licensePlate,
+                vehicleLabel: vehicle ? `${vehicle.brand} ${vehicle.model} · ${vehicle.color}` : null,
+                ownerName: user?.fullName,
+                ownerNationalId: user?.nationalId,
+                exportedBy: user?.fullName,
+              }}
+            />
+            <Link
+              to="/citizen/invoices"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" /> Quay lại
+            </Link>
+          </div>
         }
       />
 

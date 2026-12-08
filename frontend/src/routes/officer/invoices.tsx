@@ -3,22 +3,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { CircleDollarSign, Clock, FileText, Loader2, Search, TriangleAlert, X } from 'lucide-react'
 import { cancelInvoiceRequest, confirmInvoicePaymentRequest, getOfficerDashboard } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
-import { INVOICE_STATUS_LABEL, type Invoice, type Vehicle, type Violation } from '@/lib/types'
+import { INVOICE_STATUS_LABEL, PAYMENT_METHOD_LABEL, type Invoice, type Vehicle, type Violation } from '@/lib/types'
 import { EmptyState, InvoiceStatusBadge, Modal, PageHeader, PlateTag, StatCard } from '@/components/ui'
+import { ExportInvoiceButton } from '@/components/ExportInvoiceButton'
+import { useAuth } from '@/lib/auth'
 
 export const Route = createFileRoute('/officer/invoices')({
   component: OfficerInvoices,
 })
 
 const PAGE_SIZE = 10
-
-const PAYMENT_METHOD_LABEL: Record<string, string> = {
-  CASH: 'Tiền mặt',
-  BANK_TRANSFER: 'Chuyển khoản',
-  VIETQR: 'Chuyển khoản VietQR',
-  VNPAY: 'VNPay',
-  MOMO: 'MoMo',
-}
 
 function OfficerInvoices() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
@@ -32,6 +26,7 @@ function OfficerInvoices() {
   const [page, setPage] = useState(1)
   const [cancelling, setCancelling] = useState<Invoice | null>(null)
   const [confirmingPaid, setConfirmingPaid] = useState<Invoice | null>(null)
+  const { user } = useAuth()
 
   const applyInvoice = (updated: Invoice) =>
     setInvoices((prev) => prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i)))
@@ -204,6 +199,20 @@ function OfficerInvoices() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-1.5">
+                          <ExportInvoiceButton
+                            compact
+                            data={{
+                              invoice: inv,
+                              violation,
+                              plate,
+                              vehicleLabel: vehicle ? `${vehicle.brand} ${vehicle.model} · ${vehicle.color}` : null,
+                              ownerName: vehicle?.ownerName,
+                              ownerNationalId: vehicle?.ownerNationalId,
+                              exportedBy: user
+                                ? `Cán bộ ${user.fullName}${user.badgeNumber ? ` (${user.badgeNumber})` : ''}`
+                                : null,
+                            }}
+                          />
                           {violation && (
                             <Link
                               to="/officer/violations/$id"

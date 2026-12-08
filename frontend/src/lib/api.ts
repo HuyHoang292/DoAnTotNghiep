@@ -15,6 +15,7 @@ import type {
   VehicleOwner,
   Violation,
   AppNotification,
+  PublicLookupResult,
 } from './types'
 
 // Khi có VITE_API_URL (production/docker) thì dùng URL tuyệt đối.
@@ -89,10 +90,41 @@ export async function apiFetch<T>(
   return data as T
 }
 
+/** Tra cứu phạt nguội công khai theo biển số (không cần đăng nhập). */
+export async function publicLookupRequest(plate: string) {
+  return apiFetch<PublicLookupResult>(
+    `/api/public/violations/lookup?plate=${encodeURIComponent(plate)}`,
+  )
+}
+
 export async function loginRequest(username: string, password: string) {
   return apiFetch<{ token: string; user: AuthUser }>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ username, password }),
+  })
+}
+
+/** Quên mật khẩu, bước 1: gửi mã OTP tới email. */
+export async function forgotPasswordRequest(email: string) {
+  return apiFetch<{ message: string; expiresInMinutes: number }>('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+/** Quên mật khẩu, bước 2: xác thực mã OTP, nhận token để đặt mật khẩu mới. */
+export async function verifyOtpRequest(email: string, otp: string) {
+  return apiFetch<{ message: string; resetToken: string }>('/api/auth/verify-otp', {
+    method: 'POST',
+    body: JSON.stringify({ email, otp }),
+  })
+}
+
+/** Quên mật khẩu, bước 3: đặt mật khẩu mới. */
+export async function resetPasswordRequest(resetToken: string, newPassword: string) {
+  return apiFetch<{ message: string }>('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ resetToken, newPassword }),
   })
 }
 

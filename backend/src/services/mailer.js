@@ -4,11 +4,9 @@
  * Gửi email dùng chung cho cả hệ thống, tự chọn theo biến môi trường (ưu tiên từ trên xuống):
  * 1. Có GMAIL_CLIENT_ID + GMAIL_CLIENT_SECRET + GMAIL_REFRESH_TOKEN → gửi qua Gmail API (HTTPS cổng 443),
  *    người gửi là chính tài khoản Gmail đã cấp quyền (EMAIL_FROM hoặc EMAIL_USER).
- * 2. Có BREVO_API_KEY → gửi qua Brevo HTTP API (cổng 443).
- * 3. Có SMTP_HOST → gửi qua SMTP đó, vd Brevo: smtp-relay.brevo.com cổng 2525
- *    (SMTP_USER = SMTP login của Brevo, SMTP_PASS = SMTP key xsmtpsib-...).
- * 4. Không có các cách trên → gửi qua Gmail SMTP bằng EMAIL_USER + EMAIL_PASS (App Password), như khi chạy local.
- * Render free chặn các cổng SMTP 25/465/587, nên khi deploy dùng cách 1, 2 hoặc 3 với cổng 2525.
+ * 2. Có SMTP_HOST → gửi qua máy chủ SMTP đó (SMTP_PORT, SMTP_USER, SMTP_PASS).
+ * 3. Không có các cách trên → gửi qua Gmail SMTP bằng EMAIL_USER + EMAIL_PASS (App Password), như khi chạy local.
+ * Render free chặn các cổng SMTP 25/465/587, nên khi deploy dùng cách 1 (Gmail API).
  */
 
 const axios = require('axios');
@@ -16,18 +14,17 @@ const nodemailer = require('nodemailer');
 const MailComposer = require('nodemailer/lib/mail-composer');
 
 const SENDER_NAME = 'Cổng dịch vụ công CSGT';
-// Gmail API chỉ gửi được bằng chính tài khoản đã cấp quyền; Brevo chỉ gửi được từ địa chỉ đã xác minh
+// Gmail API chỉ gửi được bằng chính tài khoản đã cấp quyền
 const SENDER_EMAIL = process.env.EMAIL_FROM || process.env.EMAIL_USER;
 
 const useGmailApi = Boolean(
   process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET && process.env.GMAIL_REFRESH_TOKEN,
 );
-const useBrevo = !useGmailApi && Boolean(process.env.BREVO_API_KEY);
 
 function createSmtpTransporter() {
-  if (useGmailApi || useBrevo) return null;
+  if (useGmailApi) return null;
   if (process.env.SMTP_HOST) {
-    const port = Number(process.env.SMTP_PORT) || 2525;
+    const port = Number(process.env.SMTP_PORT) || 587;
     return nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port,
@@ -46,22 +43,21 @@ function createSmtpTransporter() {
 
 const smtpTransporter = createSmtpTransporter();
 
-const isEmailConfigured = Boolean(SENDER_EMAIL && (useGmailApi || useBrevo || smtpTransporter));
+const isEmailConfigured = Boolean(SENDER_EMAIL && (useGmailApi || smtpTransporter));
 
 /** Mô tả kênh gửi email đang dùng, để ghi log lúc khởi động (không in API key / mật khẩu). */
 function describeMailMode() {
   if (!isEmailConfigured) {
     const missing = [];
     if (!SENDER_EMAIL) missing.push('EMAIL_FROM hoặc EMAIL_USER');
-    if (!useGmailApi && !useBrevo && !smtpTransporter) {
-      missing.push('GMAIL_CLIENT_ID + GMAIL_CLIENT_SECRET + GMAIL_REFRESH_TOKEN, BREVO_API_KEY, SMTP_HOST hoặc EMAIL_USER + EMAIL_PASS');
+    if (!useGmailApi && !smtpTransporter) {
+      missing.push('GMAIL_CLIENT_ID + GMAIL_CLIENT_SECRET + GMAIL_REFRESH_TOKEN, SMTP_HOST hoặc EMAIL_USER + EMAIL_PASS');
     }
     return `TẮT - chưa cấu hình, thiếu: ${missing.join('; ')}. Mọi email sẽ bị bỏ qua.`;
   }
   if (useGmailApi) return `Gmail API, người gửi: ${SENDER_EMAIL}`;
-  if (useBrevo) return `Brevo HTTP API, người gửi: ${SENDER_EMAIL}`;
   if (process.env.SMTP_HOST) {
-    const port = Number(process.env.SMTP_PORT) || 2525;
+    const port = Number(process.env.SMTP_PORT) || 587;
     return `SMTP ${process.env.SMTP_HOST}:${port}, người gửi: ${SENDER_EMAIL}`;
   }
   return `Gmail SMTP (${SENDER_EMAIL}) - lưu ý: Render free chặn cổng SMTP, nên dùng Gmail API khi deploy`;
@@ -116,25 +112,6 @@ async function sendMail({ to, subject, html }) {
 
   if (useGmailApi) {
     await sendViaGmailApi({ to, subject, html });
-    return;
-  }
-
-  if (useBrevo) {
-    try {
-      await axios.post('https://api.brevo.com/v3/smtp/email', {
-        sender: { name: SENDER_NAME, email: SENDER_EMAIL },
-        to: [{ email: to }],
-        subject,
-        htmlContent: html,
-      }, {
-        headers: { 'api-key': process.env.BREVO_API_KEY },
-        timeout: 15000,
-      });
-    } catch (error) {
-      // Lấy thông báo lỗi của Brevo (vd: sender chưa xác minh, sai API key) cho dễ tra trong log
-      const detail = error.response?.data?.message || error.message;
-      throw new Error(`Brevo: ${detail}`);
-    }
     return;
   }
 

@@ -134,7 +134,16 @@ exports.getViolationDetail = async (req, res) => {
       },
     ];
 
-    if (violation.verified_at) {
+    // Hệ thống tự duyệt (OCR đủ ngưỡng, khớp phương tiện): vi phạm AI đã xác minh mà không có cán bộ duyệt
+    const autoVerified = !isOfficerSource && violation.verified_at && !violation.verified_by && violation.status !== 'REJECTED';
+    if (autoVerified) {
+      history.push({
+        action: 'Hệ thống tự động xác minh',
+        timestamp: violation.verified_at,
+        actor: 'Hệ thống AI',
+        note: `Độ tin cậy OCR ${Math.round(Number(violation.ocr_confidence || 0) * 100)}%, biển số khớp phương tiện đã đăng ký`,
+      });
+    } else if (violation.verified_at) {
       history.push({
         action: violation.status === 'OFFICER_VERIFIED' ? 'Xác minh hợp lệ' : 
                 violation.status === 'REJECTED' ? 'Từ chối vi phạm' : 'Cập nhật trạng thái',

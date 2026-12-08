@@ -14,7 +14,7 @@ function OfficerLayout() {
   useEffect(() => {
     if (loading) return
     if (!user) {
-      navigate({ to: '/' })
+      navigate({ to: '/login' })
       return
     }
     if (user.role === 'CITIZEN') {

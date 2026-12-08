@@ -54,3 +54,48 @@ export function parseDateInput(value: string) {
   const [year, month, day] = value.split('-').map(Number)
   return new Date(year, month - 1, day)
 }
+
+const DIGITS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín']
+const UNITS = ['', ' nghìn', ' triệu', ' tỷ']
+
+/** Đọc nhóm 3 chữ số; full = true khi phía trước còn nhóm khác (phải đọc đủ "không trăm", "lẻ"). */
+function readTriple(n: number, full: boolean): string {
+  const h = Math.floor(n / 100)
+  const t = Math.floor((n % 100) / 10)
+  const u = n % 10
+  const parts: string[] = []
+  if (h > 0 || full) parts.push(`${DIGITS[h]} trăm`)
+  if (t > 1) {
+    parts.push(`${DIGITS[t]} mươi`)
+    if (u === 1) parts.push('mốt')
+    else if (u === 5) parts.push('lăm')
+    else if (u > 0) parts.push(DIGITS[u])
+  } else if (t === 1) {
+    parts.push('mười')
+    if (u === 5) parts.push('lăm')
+    else if (u > 0) parts.push(DIGITS[u])
+  } else if (u > 0) {
+    if (h > 0 || full) parts.push('lẻ')
+    parts.push(DIGITS[u])
+  }
+  return parts.join(' ')
+}
+
+/** 1250000 → "Một triệu hai trăm năm mươi nghìn đồng". */
+export function amountInWords(amount: number): string {
+  let n = Math.round(Math.abs(amount))
+  if (n === 0) return 'Không đồng'
+  const groups: number[] = []
+  while (n > 0) {
+    groups.push(n % 1000)
+    n = Math.floor(n / 1000)
+  }
+  const words: string[] = []
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const g = groups[i]
+    if (g === 0) continue
+    words.push(readTriple(g, i < groups.length - 1) + UNITS[i % 4])
+  }
+  const text = words.join(' ').replace(/\s+/g, ' ').trim()
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)} đồng`
+}
