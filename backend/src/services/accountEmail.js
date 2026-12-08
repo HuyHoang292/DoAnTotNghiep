@@ -4,7 +4,7 @@
  * Email thông báo tài khoản và mật khẩu tạm thời khi tài khoản được tạo:
  *  - Công dân: cán bộ công an đăng ký hộ (officer/citizensController.createCitizen).
  *  - Công an: quản trị viên tạo (adminController.createOfficer).
- * Gửi qua services/mailer (Brevo khi deploy trên Render). Gửi không chặn phản hồi API:
+ * Gửi qua services/mailer (Gmail API khi deploy trên Render). Gửi không chặn phản hồi API:
  * lỗi gửi mail chỉ ghi log, tài khoản vẫn được tạo và mật khẩu tạm vẫn trả về cho người tạo.
  */
 
@@ -71,4 +71,20 @@ function sendAccountCreatedEmail(account) {
   return true;
 }
 
-module.exports = { buildAccountEmail, sendAccountCreatedEmail };
+/** Email chứa mã OTP đặt lại mật khẩu (chức năng quên mật khẩu). */
+function buildPasswordResetOtpEmail({ fullName, otp, minutes }) {
+  const subject = 'Mã OTP đặt lại mật khẩu – Cổng dịch vụ công CSGT';
+  const html = `
+    <h3>Xin chào ${escapeHtml(fullName)},</h3>
+    <p>Hệ thống nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.</p>
+    <p>Mã OTP của bạn là:</p>
+    <p style="font-size:28px;font-weight:bold;letter-spacing:6px;">${escapeHtml(otp)}</p>
+    <p>Mã có hiệu lực trong <b>${escapeHtml(minutes)} phút</b> và chỉ dùng được một lần.
+       Không chia sẻ mã này cho bất kỳ ai, kể cả người tự xưng là cán bộ.</p>
+    <p>Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.</p>
+    <p>Trân trọng,<br/>Lực lượng Cảnh sát Giao thông</p>
+  `;
+  return { subject, html };
+}
+
+module.exports = { buildAccountEmail, sendAccountCreatedEmail, buildPasswordResetOtpEmail };

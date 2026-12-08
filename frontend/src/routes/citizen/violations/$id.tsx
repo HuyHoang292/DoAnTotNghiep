@@ -8,7 +8,6 @@ import {
   EvidenceImage,
   PlateTag,
   ViolationStatusBadge,
-  Modal,
 } from '@/components/ui'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 import { VIOLATION_TYPE_LABEL } from '@/lib/types'
@@ -37,11 +36,6 @@ function ViolationDetail() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
-  const [showAppeal, setShowAppeal] = useState(false)
-  const [reason, setReason] = useState('')
-  const [appealing, setAppealing] = useState(false)
-  const [appealError, setAppealError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -77,25 +71,6 @@ function ViolationDetail() {
   const invoice = invoices.find((i) => i.violationId === violation.id)
   const fine = FINE_MAP[violation.violationType]
   const plate = vehicle?.licensePlate || violation.correctedPlateText || violation.detectedPlateText
-
-  const handleAppeal = async () => {
-    setAppealError('')
-    if (reason.trim().length < 10) {
-      setAppealError('Vui lòng nhập lý do khiếu nại (tối thiểu 10 ký tự).')
-      return
-    }
-    setAppealing(true)
-    try {
-      // Gọi API khiếu nại nếu có
-      // await appealViolationRequest(violation.id, reason.trim())
-      setShowAppeal(false)
-      setReason('')
-    } catch (err) {
-      setAppealError(err instanceof Error ? err.message : 'Không gửi được khiếu nại.')
-    } finally {
-      setAppealing(false)
-    }
-  }
 
   return (
     <>
@@ -228,62 +203,8 @@ function ViolationDetail() {
               </button>
             </section>
           )}
-
-          {/* Khiếu nại */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-2 font-semibold text-slate-900">Khiếu nại</h2>
-            <p className="text-sm text-slate-500">
-              Nếu thông tin vi phạm không chính xác, bạn có thể gửi khiếu nại để được xem xét.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowAppeal(true)}
-              className="mt-3 w-full rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Khiếu nại vi phạm này
-            </button>
-          </section>
         </aside>
       </div>
-
-      {/* Modal khiếu nại */}
-      {showAppeal && (
-        <Modal
-          title={`Khiếu nại vi phạm`}
-          description="Nêu rõ lý do khiếu nại. Cán bộ xử lý sẽ phản hồi trong vòng 7 ngày làm việc."
-          onClose={() => { setShowAppeal(false); setAppealError('') }}
-        >
-          <div className="space-y-3">
-            <textarea
-              rows={5}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Ví dụ: Thời điểm ghi nhận xe đang được gửi tại bãi, biển số nhận diện sai..."
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-            />
-            {appealError && (
-              <p className="text-sm text-red-600">{appealError}</p>
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => { setShowAppeal(false); setAppealError('') }}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Huỷ
-              </button>
-              <button
-                type="button"
-                onClick={handleAppeal}
-                disabled={appealing}
-                className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {appealing ? 'Đang gửi...' : 'Gửi khiếu nại'}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </>
   )
 }

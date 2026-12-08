@@ -22,7 +22,6 @@ const IMG = {
   bikeShPlate: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793611146/doantotnghiep/camera-events/06db19b8-4714-4ac3-8767-82fa326e867c-closeup.jpg',
   mazda: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793174758/doantotnghiep/vehicles/go3sbsvujobtkokiktdm.jpg',
   kia: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793174771/doantotnghiep/vehicles/y2d2cnolhdoctmncjomy.jpg',
-  blurred: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793175871/biensovn_2279_jpg.rf.fe3db0e739e55850c6a1beb76da38fdf.jpg',
 };
 
 const FINES = [
@@ -97,7 +96,6 @@ const VIOLATIONS = [
   { id: 'c47e1b05-4c2e-4b8a-9d1f-000000000102', veh: 'vehicle-003', cam: 'cam-002', at: '2026-11-29 17:25:36', status: 'AI_PENDING', conf: 0.88 },
   { id: '2d9b6e47-4c2e-4b8a-9d1f-000000000103', veh: 'vehicle-002', cam: 'cam-002', at: '2026-11-29 07:58:02', status: 'AI_PENDING', conf: 0.71 },
   { id: 'e15a7f3c-4c2e-4b8a-9d1f-000000000104', veh: 'vehicle-004', cam: 'cam-001', at: '2026-11-28 18:12:47', status: 'AI_PENDING', conf: 0.63 },
-  { id: '93c4d2a8-4c2e-4b8a-9d1f-000000000105', veh: null, plate: '51F-3?8.27', cam: 'cam-001', at: '2026-11-28 11:03:19', status: 'AI_PENDING', conf: 0.42, img: IMG.blurred },
 
   // ── Đã xác minh, chờ phát hành biên lai ──
   { id: '5b7e0c1f-4c2e-4b8a-9d1f-000000000106', veh: 'vehicle-001', cam: 'cam-002', at: '2026-11-27 08:15:00', status: 'OFFICER_VERIFIED', by: OFF1, vAt: '2026-11-27 09:30:00', conf: 0.95 },
@@ -105,7 +103,6 @@ const VIOLATIONS = [
   { id: '17d4b8e2-4c2e-4b8a-9d1f-000000000108', veh: 'vehicle-004', cam: 'cam-officer-manual', at: '2026-11-29 09:05:00', status: 'OFFICER_VERIFIED', type: 'SPEEDING', source: 'OFFICER', by: OFF1, vAt: '2026-11-29 09:10:00', conf: 1 },
 
   // ── Bị từ chối ──
-  { id: '6ce3a915-4c2e-4b8a-9d1f-000000000109', veh: null, plate: 'CHUA-DOC-DUOC', cam: 'cam-001', at: '2026-11-25 19:20:00', status: 'REJECTED', by: OFF1, vAt: '2026-11-26 08:10:00', conf: 0.38, img: IMG.blurred, reason: 'Ảnh mờ, không nhận diện được biển số rõ ràng' },
   { id: 'd08b52f7-4c2e-4b8a-9d1f-000000000110', veh: 'vehicle-004', cam: 'cam-002', at: '2026-11-27 13:48:00', status: 'REJECTED', by: OFF2, vAt: '2026-11-27 15:00:00', conf: 0.81, reason: 'Xe dừng trước vạch khi đèn chuyển đỏ, không vi phạm' },
 
   // ── Đã phát hành biên lai ──

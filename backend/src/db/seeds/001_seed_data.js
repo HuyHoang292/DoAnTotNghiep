@@ -13,13 +13,12 @@
 const bcrypt = require('bcryptjs');
 
 const IMG = {
-  carCamry: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793609320/doantotnghiep/camera-events/f0ecf4ee-bf01-406b-b2bb-82e6edc28b03.jpg',
-  carCamryPlate: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793611176/doantotnghiep/camera-events/f0ecf4ee-bf01-406b-b2bb-82e6edc28b03-closeup.jpg',
+  bike07682: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793609320/doantotnghiep/camera-events/f0ecf4ee-bf01-406b-b2bb-82e6edc28b03.jpg',
+  bike07682Plate: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793611176/doantotnghiep/camera-events/f0ecf4ee-bf01-406b-b2bb-82e6edc28b03-closeup.jpg',
   bikeSh: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793609444/doantotnghiep/camera-events/06db19b8-4714-4ac3-8767-82fa326e867c.jpg',
   bikeShPlate: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793611146/doantotnghiep/camera-events/06db19b8-4714-4ac3-8767-82fa326e867c-closeup.jpg',
   mazda: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793174758/doantotnghiep/vehicles/go3sbsvujobtkokiktdm.jpg',
   kia: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793174771/doantotnghiep/vehicles/y2d2cnolhdoctmncjomy.jpg',
-  blurred: 'https://res.cloudinary.com/swmrzf85/image/upload/v1793175871/biensovn_2279_jpg.rf.fe3db0e739e55850c6a1beb76da38fdf.jpg',
 };
 
 const FINES = [
@@ -86,7 +85,7 @@ const CAMERAS = [
 ];
 
 const VEHICLES = [
-  { id: 'vehicle-001', license_plate: '75G1-076.82', owner_id: 'user-citizen-001', vehicle_type: 'CAR', brand: 'Toyota', model: 'Camry', color: 'Đen', registered_at: '2023-01-15', chassis_number: 'JTNB11HK7P3012345', engine_number: '2AR-7712345', insurance_number: 'BH-2026-000123', plate_image_url: IMG.carCamryPlate, verification_status: 'APPROVED', verified_at: '2026-07-11 08:00:00' },
+  { id: 'vehicle-001', license_plate: '75G1-076.82', owner_id: 'user-citizen-001', vehicle_type: 'MOTORBIKE', brand: 'Honda', model: 'Air Blade 125', color: 'Đen', registered_at: '2023-01-15', chassis_number: 'RLHJF6310NY012345', engine_number: 'JF63E-7712345', insurance_number: 'BH-2026-000123', plate_image_url: IMG.bike07682Plate, verification_status: 'APPROVED', verified_at: '2026-07-11 08:00:00' },
   { id: 'vehicle-002', license_plate: '75G1-472.47', owner_id: 'user-citizen-001', vehicle_type: 'MOTORBIKE', brand: 'Honda', model: 'SH 150i', color: 'Trắng', registered_at: '2023-05-20', chassis_number: 'RLHKF1830PY054321', engine_number: 'KF18E-5054321', insurance_number: 'BH-2026-000124', plate_image_url: IMG.bikeShPlate, verification_status: 'PENDING' },
   { id: 'vehicle-003', license_plate: '51A-602.16', owner_id: 'user-citizen-002', vehicle_type: 'CAR', brand: 'Mazda', model: 'CX-5', color: 'Trắng', registered_at: '2023-11-11', chassis_number: 'RP8KF4W7XPA601234', engine_number: 'PY-6601234', plate_image_url: IMG.mazda, verification_status: 'APPROVED', verified_at: '2026-08-06 09:00:00' },
   { id: 'vehicle-004', license_plate: '51A-720.78', owner_id: 'user-citizen-003', vehicle_type: 'CAR', brand: 'Kia', model: 'K3', color: 'Xám', registered_at: '2023-09-09', chassis_number: 'RNYB5814XPM720780', engine_number: 'G4FG-7207800', plate_image_url: IMG.kia, verification_status: 'APPROVED', verified_at: '2026-10-02 09:00:00' },
@@ -117,6 +116,31 @@ const VEHICLES = [
   { id: 'vehicle-025', license_plate: '75Z1-3963', owner_id: 'user-citizen-026', vehicle_type: 'MOTORBIKE', brand: 'Honda', model: 'Wave RSX', color: 'Đen', registered_at: '2012-05-18', verification_status: 'APPROVED', verified_at: '2026-12-04 10:00:00' }, // cam-001 t=27.75s, AI đọc sai: 75Z-1393
 ];
 
+// Ảnh cận biển số của các xe 007–025, do AI cắt khi giám sát cam-001 (đèn giả lập) và cam-002, đã lưu trên Cloudinary.
+// Đã đối chiếu bằng mắt: biển trong ảnh là của đúng xe đó. Riêng vehicle-021, AI cắt nhầm biển xe bên cạnh (75G1-388.87)
+// nên ảnh được cắt lại thủ công từ ảnh toàn cảnh t=28.2s. Biển bị loá / mờ không đọc được thì không tạo xe, không có ảnh.
+const CAM_PLATE_IMG = {
+  'vehicle-007': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431188/doantotnghiep/camera-events/162b715b-80c0-43ce-8214-9b60a268dc1b-closeup.jpg',
+  'vehicle-008': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431468/doantotnghiep/camera-events/87624679-0c6a-4ba6-9aac-2668baa2bcd7-closeup.jpg',
+  'vehicle-009': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431475/doantotnghiep/camera-events/21aaccb4-e3a8-4ed3-a94a-ec43bbe8f57c-closeup.jpg',
+  'vehicle-010': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431481/doantotnghiep/camera-events/8e3c88f2-64a0-4c73-a9c2-b380444a579b-closeup.jpg',
+  'vehicle-011': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431487/doantotnghiep/camera-events/bcc412fb-d665-4ec7-8efb-a9762e3d8fb4-closeup.jpg',
+  'vehicle-012': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431492/doantotnghiep/camera-events/432ac116-5636-47e5-8483-1785fbd4adea-closeup.jpg',
+  'vehicle-013': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431498/doantotnghiep/camera-events/d1cf79f7-1cf8-4c5d-956f-83c3dbce1f8f-closeup.jpg',
+  'vehicle-014': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431504/doantotnghiep/camera-events/f99fe98c-ebb2-4b72-ac23-8cbc9ebe3ef8-closeup.jpg',
+  'vehicle-015': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431510/doantotnghiep/camera-events/7d9591ca-04fd-45da-a963-cfa598f45350-closeup.jpg',
+  'vehicle-016': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431515/doantotnghiep/camera-events/32a6df1c-a25e-41bd-8e5b-44945bbc9ff5-closeup.jpg',
+  'vehicle-017': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431521/doantotnghiep/camera-events/9f8ee329-795e-45e0-bf23-0dd04dc6b6bc-closeup.jpg',
+  'vehicle-018': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431526/doantotnghiep/camera-events/6d270392-ffcc-496e-bc57-d3b34b016cb8-closeup.jpg',
+  'vehicle-019': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431532/doantotnghiep/camera-events/9aab4797-7903-43f4-9054-246272dc7433-closeup.jpg',
+  'vehicle-020': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431538/doantotnghiep/camera-events/a8c50ea0-7d62-4b5c-9155-55adfd8042c2-closeup.jpg',
+  'vehicle-021': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431639/doantotnghiep/camera-events/5b905fa4-54f2-4df2-9604-e29a78702457-closeup-75G1-37619.jpg',
+  'vehicle-022': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431209/doantotnghiep/camera-events/15af4739-0584-4231-a1f7-a88bf3ccacbc-closeup.jpg',
+  'vehicle-023': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431196/doantotnghiep/camera-events/b8f78698-b55a-4c83-8439-953179c25bd5-closeup.jpg',
+  'vehicle-024': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431556/doantotnghiep/camera-events/d93004f7-44b6-443a-b269-e910149644d2-closeup.jpg',
+  'vehicle-025': 'https://res.cloudinary.com/swmrzf85/image/upload/v1796431544/doantotnghiep/camera-events/0dab5836-ca15-4fb8-b2c5-40167cd2cb89-closeup.jpg',
+};
+
 const LICENSES = [
   { id: 'dl-001', user_id: 'user-citizen-001', license_number: '480123456789', license_class: 'A1', issue_date: '2012-05-10', expiry_date: null, issued_by: 'Sở GTVT Đà Nẵng' },
   { id: 'dl-002', user_id: 'user-citizen-001', license_number: '480198765432', license_class: 'B2', issue_date: '2018-07-02', expiry_date: '2028-07-02', issued_by: 'Sở GTVT Đà Nẵng' },
@@ -127,8 +151,8 @@ const LICENSES = [
 ];
 
 const PLATE = Object.fromEntries(VEHICLES.map((v) => [v.id, v.license_plate]));
-const EVIDENCE = { 'vehicle-001': IMG.carCamry, 'vehicle-002': IMG.bikeSh, 'vehicle-003': IMG.mazda, 'vehicle-004': IMG.kia };
-const PLATE_IMG = { 'vehicle-001': IMG.carCamryPlate, 'vehicle-002': IMG.bikeShPlate };
+const EVIDENCE = { 'vehicle-001': IMG.bike07682, 'vehicle-002': IMG.bikeSh, 'vehicle-003': IMG.mazda, 'vehicle-004': IMG.kia };
+const PLATE_IMG = { 'vehicle-001': IMG.bike07682Plate, 'vehicle-002': IMG.bikeShPlate };
 
 /** Vi phạm. Trong kỳ 24/11–30/11/2026 là phần lớn; một số bản ghi tháng 10–11 cho kỳ 30/90 ngày. */
 const VIOLATIONS = [
@@ -137,7 +161,6 @@ const VIOLATIONS = [
   { id: 'c47e1b05-4c2e-4b8a-9d1f-000000000102', veh: 'vehicle-003', cam: 'cam-002', at: '2026-11-29 17:25:36', status: 'AI_PENDING', conf: 0.88 },
   { id: '2d9b6e47-4c2e-4b8a-9d1f-000000000103', veh: 'vehicle-002', cam: 'cam-002', at: '2026-11-29 07:58:02', status: 'AI_PENDING', conf: 0.71 },
   { id: 'e15a7f3c-4c2e-4b8a-9d1f-000000000104', veh: 'vehicle-004', cam: 'cam-001', at: '2026-11-28 18:12:47', status: 'AI_PENDING', conf: 0.63 },
-  { id: '93c4d2a8-4c2e-4b8a-9d1f-000000000105', veh: null, plate: '51F-3?8.27', cam: 'cam-001', at: '2026-11-28 11:03:19', status: 'AI_PENDING', conf: 0.42, img: IMG.blurred },
 
   // ── Đã xác minh, chờ phát hành biên lai ──
   { id: '5b7e0c1f-4c2e-4b8a-9d1f-000000000106', veh: 'vehicle-001', cam: 'cam-002', at: '2026-11-27 08:15:00', status: 'OFFICER_VERIFIED', by: OFF1, vAt: '2026-11-27 09:30:00', conf: 0.95 },
@@ -145,7 +168,6 @@ const VIOLATIONS = [
   { id: '17d4b8e2-4c2e-4b8a-9d1f-000000000108', veh: 'vehicle-004', cam: 'cam-officer-manual', at: '2026-11-29 09:05:00', status: 'OFFICER_VERIFIED', type: 'SPEEDING', source: 'OFFICER', by: OFF1, vAt: '2026-11-29 09:10:00', conf: 1 },
 
   // ── Bị từ chối ──
-  { id: '6ce3a915-4c2e-4b8a-9d1f-000000000109', veh: null, plate: 'CHUA-DOC-DUOC', cam: 'cam-001', at: '2026-11-25 19:20:00', status: 'REJECTED', by: OFF1, vAt: '2026-11-26 08:10:00', conf: 0.38, img: IMG.blurred, reason: 'Ảnh mờ, không nhận diện được biển số rõ ràng' },
   { id: 'd08b52f7-4c2e-4b8a-9d1f-000000000110', veh: 'vehicle-004', cam: 'cam-002', at: '2026-11-27 13:48:00', status: 'REJECTED', by: OFF2, vAt: '2026-11-27 15:00:00', conf: 0.81, reason: 'Xe dừng trước vạch khi đèn chuyển đỏ, không vi phạm' },
 
   // ── Đã phát hành biên lai ──
@@ -230,7 +252,7 @@ async function seedAll(db) {
   })));
 
   await db('driver_licenses').insert(LICENSES.map((l) => ({ status: 'ACTIVE', ...l })));
-  await db('vehicles').insert(VEHICLES.map((v) => ({ plate_color: 'WHITE', created_at: '2026-07-10 09:30:00', ...v })));
+  await db('vehicles').insert(VEHICLES.map((v) => ({ plate_color: 'WHITE', created_at: '2026-07-10 09:30:00', plate_image_url: CAM_PLATE_IMG[v.id] ?? null, ...v })));
   await db('vehicle_verification_history').insert([
     { id: 'vvh-001', vehicle_id: 'vehicle-001', action: 'APPROVED', feedback: null, actor_id: 'user-citizen-001', created_at: '2026-07-11 08:00:00' },
     { id: 'vvh-002', vehicle_id: 'vehicle-005', action: 'REVISION_REQUESTED', feedback: VEHICLES[4].citizen_feedback, actor_id: 'user-citizen-004', created_at: '2026-11-25 20:05:00' },

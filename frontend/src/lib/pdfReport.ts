@@ -29,7 +29,7 @@ export type PdfReport = {
 const SYSTEM_NAME = 'HỆ THỐNG XỬ LÝ VI PHẠM GIAO THÔNG BẰNG AI'
 
 // pdfmake (~2 MB kèm font) chỉ được tải khi người dùng bấm xuất PDF
-async function loadPdfMake() {
+export async function loadPdfMake() {
   const [{ default: pdfMake }, fonts] = await Promise.all([
     import('pdfmake/build/pdfmake'),
     import('pdfmake/build/vfs_fonts'),

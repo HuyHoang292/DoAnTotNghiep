@@ -10,6 +10,7 @@ import base64
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 import os
+import re
 import threading
 
 import cv2
@@ -29,6 +30,14 @@ MIN_MOVE = 0.01  # Quãng đường tối thiểu trong ~1 giây (theo đường
 PLATE_CROPS_KEPT = 12  # Số ảnh xe giữ lại trước khi qua vạch, lúc xe còn gần camera biển to hơn
 PLATE_CROPS_READ = 5  # Chỉ đọc các ảnh lớn nhất để không làm khựng luồng giám sát
 PLATE_MIN_CHARS = 7  # Biển số Việt Nam có ít nhất 7 ký tự, ngắn hơn là đọc thiếu
+# Biển dân sự (đã bỏ dấu): mã tỉnh 2 số + sê-ri 1 chữ cái, có thể thêm 1 chữ/số + 4 hoặc 5 số.
+# Gồm cả xe máy đời cũ 75G1xxxx (8 ký tự) lẫn đời mới 75G1xxxxx (9 ký tự), ô tô 75Axxxx / 75Axxxxx / 51LDxxxxx.
+# Chuỗi sai định dạng chỉ bị xếp sau chứ không bỏ, để biển đặc biệt (quân đội, ngoại giao...) vẫn còn trong danh sách.
+PLATE_PATTERN = re.compile(r'^\d{2}[A-Z][A-Z0-9]?\d{4,5}$')
+# Chuỗi dài hơn đúng một ký tự (chuỗi ngắn = chuỗi dài bị rơi 1 ký tự) được ưu tiên khi đủ nhiều khung hình
+# đọc giống nhau: model hay đọc thiếu ký tự (2 ký tự sát nhau bị gộp) hơn là đọc ra ký tự ảo lặp lại nhiều lần.
+PLATE_LONGER_MIN_VOTES = 2
+PLATE_LONGER_MIN_RATIO = 0.6
 PLATE_READ_SECONDS = 1.5  # Tiếp tục đọc biển trong khoảng này sau khi xe qua vạch
 TRACK_TTL_SECONDS = 5  # Bỏ track đã mất dấu quá lâu
 PLATE_CANDIDATES_KEPT = 10
@@ -228,21 +237,49 @@ def _iou(box, other):
     return inter / union if union > 0 else 0
 
 
+def _drops_one_char(short, long):
+    """long bỏ đi đúng một ký tự thì thành short."""
+    return len(long) == len(short) + 1 and any(long[:i] + long[i + 1:] == short for i in range(len(long)))
+
+
 def _rank_plates(readings):
-    """Gộp kết quả đọc qua nhiều khung hình: chuỗi xuất hiện nhiều và tin cậy cao được xếp trước."""
+    """
+    Gộp kết quả đọc qua nhiều khung hình rồi xếp hạng:
+      1. chuỗi đúng định dạng biển Việt Nam đứng trước chuỗi sai định dạng;
+      2. chuỗi xuất hiện nhiều và tin cậy cao (tổng độ tin cậy) đứng trước;
+      3. nếu chuỗi đứng đầu chỉ là một chuỗi khác bị rơi một ký tự, và chuỗi dài kia cũng được
+         đọc lặp lại đủ nhiều, thì lấy chuỗi dài.
+    """
     groups = {}
     for reading in readings:
         if len(reading['text']) < PLATE_MIN_CHARS:
             continue
-        group = groups.setdefault(reading['text'], {'score': 0.0, 'best': 0.0, 'image': reading['image']})
+        group = groups.setdefault(reading['text'], {'score': 0.0, 'best': 0.0, 'votes': 0, 'image': reading['image']})
         group['score'] += reading['confidence']
         group['best'] = max(group['best'], reading['confidence'])
+        group['votes'] += 1
         if _area(reading['image']) > _area(group['image']):
             group['image'] = reading['image']
-    ranked = sorted(groups.items(), key=lambda item: item[1]['score'], reverse=True)[:PLATE_CANDIDATES_KEPT]
+
+    ranked = sorted(
+        groups.items(),
+        key=lambda item: (bool(PLATE_PATTERN.match(item[0])), item[1]['score']),
+        reverse=True,
+    )
+    if ranked and PLATE_PATTERN.match(ranked[0][0]):
+        top_text, top = ranked[0]
+        longer = [
+            (text, group) for text, group in ranked[1:]
+            if PLATE_PATTERN.match(text) and _drops_one_char(top_text, text)
+            and group['votes'] >= PLATE_LONGER_MIN_VOTES and group['score'] >= PLATE_LONGER_MIN_RATIO * top['score']
+        ]
+        if longer:
+            ranked.remove(longer[0])
+            ranked.insert(0, longer[0])
+
     return [
         {'text': text, 'confidence': round(group['best'], 4), 'image': _encode_closeup(group['image'])}
-        for text, group in ranked
+        for text, group in ranked[:PLATE_CANDIDATES_KEPT]
     ]
 
 

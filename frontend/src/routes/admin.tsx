@@ -14,7 +14,7 @@ function AdminLayout() {
   useEffect(() => {
     if (loading) return
     if (!user) {
-      navigate({ to: '/' })
+      navigate({ to: '/login' })
       return
     }
     if (user.role === 'CITIZEN') navigate({ to: '/citizen/dashboard' })

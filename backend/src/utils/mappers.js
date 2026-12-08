@@ -138,6 +138,8 @@ function mapViolation(row) {
     rejectionReason: row.rejection_reason ?? null,
     verifiedBy: row.verified_by ?? null,
     verifiedAt: toIso(row.verified_at),
+    // Hệ thống tự duyệt khi OCR đủ ngưỡng: vi phạm AI đã xác minh mà không có cán bộ duyệt
+    autoVerified: (row.source || 'AI') === 'AI' && !row.verified_by && Boolean(row.verified_at) && row.status !== 'REJECTED',
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
     vehicleType: row.vehicle_type_name || row.vehicle_type || null,

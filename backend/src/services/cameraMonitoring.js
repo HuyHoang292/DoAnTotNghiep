@@ -3,6 +3,10 @@
  *
  * Yêu cầu AI service giám sát liên tục các camera đang bật, định kỳ lấy vi phạm mới về,
  * lưu vào camera_events và tạo vi phạm AI_PENDING chờ cán bộ duyệt.
+ *
+ * Tự động duyệt: AI đọc biển với độ tin cậy OCR >= AUTO_VERIFY_MIN_CONFIDENCE (mặc định 70%) và biển khớp
+ * một phương tiện đã đăng ký thì hệ thống xác minh luôn (OFFICER_VERIFIED, verified_by = null), báo cho chủ xe
+ * và ghi nhật ký AUTO_VERIFY_VIOLATION. Trường hợp còn lại vẫn vào hàng đợi cho cán bộ duyệt.
  */
 
 const crypto = require('crypto');
@@ -10,6 +14,7 @@ const axios = require('axios');
 const db = require('../db/knex');
 const { pickPlateText, normalizePlate } = require('./plateRecognition');
 const { uploadImage } = require('./imageStorage');
+const { createViolationNotification, sendViolationEmail } = require('./notifications');
 
 const AI_SERVICE_URL = (process.env.AI_SERVICE_URL || 'http://localhost:8000')
   .replace(/\/$/, '')
@@ -26,6 +31,14 @@ const SAME_PLATE_WINDOW_SECONDS = 1.5;
 const SAME_PLATE_MAX_DISTANCE = 0.15;
 // detected_plate_text không được rỗng; cán bộ phải nhập lại trước khi xác minh
 const UNREAD_PLATE = 'CHUA-DOC-DUOC';
+// Ngưỡng độ tin cậy OCR để hệ thống tự duyệt vi phạm (0..1)
+const AUTO_VERIFY_MIN_CONFIDENCE = (() => {
+  const value = Number(process.env.AUTO_VERIFY_MIN_CONFIDENCE);
+  return Number.isFinite(value) && value > 0 && value <= 1 ? value : 0.7;
+})();
+// Cùng xe vừa bị ghi vi phạm ở cùng camera trong khoảng này thì không tự duyệt: thường là AI đọc nhầm
+// biển của xe đi cạnh (xe đó đã bị ghi trước), để cán bộ kiểm tra ảnh
+const AUTO_VERIFY_REPEAT_SECONDS = 60;
 
 // Vị trí đã lấy sự kiện của từng camera: { session, seq }
 const cursors = new Map();
@@ -132,13 +145,17 @@ async function backfillPlate(eventRow, plate, confidence) {
 
   const vehicle = await findVehicle(plate);
   const now = new Date();
-  await db('violations').where('id', violation.id).update({
-    detected_plate_text: plate,
-    ocr_confidence: confidence,
-    vehicle_id: vehicle?.id || null,
-    updated_at: now,
+  const email = await db.transaction(async (trx) => {
+    await trx('violations').where('id', violation.id).update({
+      detected_plate_text: plate,
+      ocr_confidence: confidence,
+      vehicle_id: vehicle?.id || null,
+      updated_at: now,
+    });
+    await trx('camera_events').where('id', eventRow.id).update({ detected_plate_text: plate, ocr_confidence: confidence });
+    return autoVerify(trx, { violationId: violation.id, cameraId: violation.camera_id, plate, confidence, vehicle });
   });
-  await db('camera_events').where('id', eventRow.id).update({ detected_plate_text: plate, ocr_confidence: confidence });
+  if (email) sendViolationEmail(email);
 }
 
 // Khung đỏ AI vẽ quanh xe vi phạm trên ảnh bằng chứng, đổi sang tỉ lệ 0..1 của khung hình
@@ -164,6 +181,54 @@ function findVehicle(plate) {
     .first();
 }
 
+function isConfident(plate, confidence) {
+  return plate !== UNREAD_PLATE && Number(confidence) >= AUTO_VERIFY_MIN_CONFIDENCE;
+}
+
+/**
+ * Tự duyệt vi phạm AI_PENDING khi biển số đọc chắc chắn và khớp phương tiện đã đăng ký.
+ * Chạy trong giao dịch tạo/cập nhật vi phạm; trả về dữ liệu email (gửi sau khi commit) hoặc null nếu không tự duyệt.
+ */
+async function autoVerify(trx, { violationId, cameraId, plate, confidence, vehicle }) {
+  if (!vehicle || !isConfident(plate, confidence)) return null;
+
+  const since = new Date(Date.now() - AUTO_VERIFY_REPEAT_SECONDS * 1000);
+  const recent = await trx('violations')
+    .where({ vehicle_id: vehicle.id, camera_id: cameraId })
+    .whereNot('id', violationId)
+    .whereNot('status', 'REJECTED')
+    .where('created_at', '>=', since)
+    .first();
+  if (recent) return null;
+
+  const now = new Date();
+  const changed = await trx('violations')
+    .where({ id: violationId, status: 'AI_PENDING' })
+    .update({
+      status: 'OFFICER_VERIFIED',
+      corrected_plate_text: vehicle.license_plate,
+      vehicle_id: vehicle.id,
+      verified_by: null,
+      verified_at: now,
+      updated_at: now,
+    });
+  if (!changed) return null;
+
+  await trx('audit_logs').insert({
+    user_id: null,
+    action: 'AUTO_VERIFY_VIOLATION',
+    target_table: 'violations',
+    target_id: violationId,
+    old_data: JSON.stringify({ status: 'AI_PENDING' }),
+    new_data: JSON.stringify({
+      status: 'OFFICER_VERIFIED', plate, vehicleId: vehicle.id, ocrConfidence: Number(confidence),
+      minConfidence: AUTO_VERIFY_MIN_CONFIDENCE,
+    }),
+    ip_address: null,
+  });
+  return (await createViolationNotification(violationId, trx)) || null;
+}
+
 async function saveEvent(camera, event) {
   const { plate, confidence, image } = bestPlate(event.plate_candidates, event.vehicle_class);
   // Ảnh cận biển số (AI đọc ký tự trên ảnh này); không thấy biển thì là ảnh cận của xe
@@ -186,7 +251,7 @@ async function saveEvent(camera, event) {
   const plateBox = toPlateBox(event.bbox, event.frame_size);
 
   const now = new Date();
-  await db.transaction(async (trx) => {
+  const email = await db.transaction(async (trx) => {
     await trx('violations').insert({
       id: violationId,
       camera_id: camera.id,
@@ -221,7 +286,9 @@ async function saveEvent(camera, event) {
       source_video_url: camera.video_url,
       created_at: now,
     });
+    return autoVerify(trx, { violationId, cameraId: camera.id, plate, confidence, vehicle });
   });
+  if (email) sendViolationEmail(email);
 }
 
 async function startMonitoring(camera) {
@@ -320,4 +387,7 @@ async function getFrame(cameraId) {
   return response.status === 200 ? Buffer.from(response.data) : null;
 }
 
-module.exports = { bestPlate, startMonitoring, stopMonitoring, startMonitoringLoop, getStatus, getFrame, UNREAD_PLATE };
+module.exports = {
+  bestPlate, saveEvent, startMonitoring, stopMonitoring, startMonitoringLoop, getStatus, getFrame,
+  UNREAD_PLATE, AUTO_VERIFY_MIN_CONFIDENCE,
+};

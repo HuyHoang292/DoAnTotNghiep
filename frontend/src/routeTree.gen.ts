@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CitizenRouteImport } from './routes/citizen'
 import { Route as Forgot_passwordRouteImport } from './routes/forgot_password'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as OfficerRouteImport } from './routes/officer'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
@@ -56,6 +57,11 @@ const CitizenRoute = CitizenRouteImport.update({
 const Forgot_passwordRoute = Forgot_passwordRouteImport.update({
   id: '/forgot_password',
   path: '/forgot_password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OfficerRoute = OfficerRouteImport.update({
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/citizen': typeof CitizenRouteWithChildren
   '/forgot_password': typeof Forgot_passwordRoute
+  '/login': typeof LoginRoute
   '/officer': typeof OfficerRouteWithChildren
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/users': typeof AdminUsersRoute
@@ -212,6 +219,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/forgot_password': typeof Forgot_passwordRoute
+  '/login': typeof LoginRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/users': typeof AdminUsersRoute
   '/citizen/dashboard': typeof CitizenDashboardRoute
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/citizen': typeof CitizenRouteWithChildren
   '/forgot_password': typeof Forgot_passwordRoute
+  '/login': typeof LoginRoute
   '/officer': typeof OfficerRouteWithChildren
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/users': typeof AdminUsersRoute
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/citizen'
     | '/forgot_password'
+    | '/login'
     | '/officer'
     | '/admin/dashboard'
     | '/admin/users'
@@ -302,6 +312,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/forgot_password'
+    | '/login'
     | '/admin/dashboard'
     | '/admin/users'
     | '/citizen/dashboard'
@@ -331,6 +342,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/citizen'
     | '/forgot_password'
+    | '/login'
     | '/officer'
     | '/admin/dashboard'
     | '/admin/users'
@@ -362,6 +374,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   CitizenRoute: typeof CitizenRouteWithChildren
   Forgot_passwordRoute: typeof Forgot_passwordRoute
+  LoginRoute: typeof LoginRoute
   OfficerRoute: typeof OfficerRouteWithChildren
 }
 
@@ -393,6 +406,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot_password'
       fullPath: '/forgot_password'
       preLoaderRoute: typeof Forgot_passwordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/officer': {
@@ -643,6 +663,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   CitizenRoute: CitizenRouteWithChildren,
   Forgot_passwordRoute: Forgot_passwordRoute,
+  LoginRoute: LoginRoute,
   OfficerRoute: OfficerRouteWithChildren,
 }
 export const routeTree = rootRouteImport

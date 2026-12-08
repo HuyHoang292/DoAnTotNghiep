@@ -290,8 +290,9 @@ function OfficerViolations() {
                         className="h-full w-full object-cover transition-transform group-hover:scale-105"
                         loading="lazy"
                       />
-                      <div className="absolute right-2 top-2">
+                      <div className="absolute right-2 top-2 flex flex-col items-end gap-1">
                         <ViolationStatusBadge status={v.status} />
+                        {v.autoVerified && <AutoVerifiedTag />}
                       </div>
                       {src === 'AI' && v.ocrConfidence != null && (
                         <div className="absolute left-2 top-2">
@@ -357,7 +358,10 @@ function OfficerViolations() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-start justify-between gap-2">
                           <PlateTag value={plate} />
-                          <ViolationStatusBadge status={v.status} />
+                          <div className="flex flex-col items-end gap-1">
+                            <ViolationStatusBadge status={v.status} />
+                            {v.autoVerified && <AutoVerifiedTag />}
+                          </div>
                         </div>
                         <p className="text-sm font-semibold text-slate-900">
                           {VIOLATION_TYPE_LABEL[v.violationType]}
@@ -524,5 +528,17 @@ function OfficerViolations() {
         </Modal>
       )}
     </>
+  )
+}
+
+/** Vi phạm do hệ thống tự duyệt (OCR đủ ngưỡng và khớp phương tiện đã đăng ký) */
+function AutoVerifiedTag() {
+  return (
+    <span
+      title="Hệ thống tự động xác minh: độ tin cậy OCR đủ ngưỡng và biển số khớp phương tiện đã đăng ký"
+      className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700"
+    >
+      Tự động duyệt
+    </span>
   )
 }

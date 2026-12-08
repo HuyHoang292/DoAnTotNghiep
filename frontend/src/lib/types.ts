@@ -212,6 +212,7 @@ export type Violation = {
   source?: ViolationSource
   rejectionReason?: string | null
   verifiedBy?: string | null
+  autoVerified?: boolean
   verifiedAt?: string | null
   cameraLocation?: string | null
   fineTitle?: string | null
@@ -255,6 +256,14 @@ export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
   OVERDUE: 'Quá hạn',
   PAID: 'Đã nộp',
   CANCELLED: 'Đã huỷ',
+}
+
+export const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  CASH: 'Tiền mặt',
+  BANK_TRANSFER: 'Chuyển khoản',
+  VIETQR: 'Chuyển khoản VietQR',
+  VNPAY: 'VNPay',
+  MOMO: 'MoMo',
 }
 
 export const VIOLATION_TYPE_LABEL: Record<ViolationType, string> = {
@@ -334,4 +343,33 @@ export type AdminStats = {
     targetRole: UserRole | null
     reason: string | null
   }[]
+}
+
+// ============ TRA CỨU CÔNG KHAI ============
+
+export type PublicViolation = {
+  id: string
+  plate: string
+  vehicleType: string | null
+  vehicleColor: string | null
+  violationType: ViolationType
+  violationTitle: string | null
+  detectedAt: string | null
+  location: string | null
+  evidenceImageUrl: string | null
+  amount: number | null
+  resolved: boolean
+  invoice: {
+    invoiceCode?: string
+    status: InvoiceStatus
+    dueDate: string | null
+    paidAt: string | null
+  } | null
+}
+
+export type PublicLookupResult = {
+  plate: string
+  total: number
+  unresolved: number
+  violations: PublicViolation[]
 }

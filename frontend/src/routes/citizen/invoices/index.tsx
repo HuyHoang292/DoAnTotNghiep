@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { CircleDollarSign, FileText, TriangleAlert } from 'lucide-react'
 import { getCitizenDashboard } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/format'
-import type { Invoice, Violation } from '@/lib/types'
+import type { Invoice, Vehicle, Violation } from '@/lib/types'
 import { VIOLATION_TYPE_LABEL } from '@/lib/types'
 import { EmptyState, InvoiceStatusBadge, PageHeader, StatCard } from '@/components/ui'
+import { ExportInvoiceButton } from '@/components/ExportInvoiceButton'
+import { useAuth } from '@/lib/auth'
 
 export const Route = createFileRoute('/citizen/invoices/')({
   component: CitizenInvoices,
@@ -27,6 +29,8 @@ function isOverdue(dueDate?: string | null): boolean {
 function CitizenInvoices() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [violations, setViolations] = useState<Violation[]>([])
+  const [vehicles, setVehicles] = useState<Vehicle[]>([])
+  const { user } = useAuth()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -41,6 +45,7 @@ function CitizenInvoices() {
         if (cancelled) return
         setInvoices(data.invoices)
         setViolations(data.violations)
+        setVehicles(data.vehicles)
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Không tải được dữ liệu.')
       } finally {
@@ -143,11 +148,13 @@ function CitizenInvoices() {
                     <th className="px-4 py-3 text-right">Số tiền</th>
                     <th className="px-4 py-3 text-left">Hạn nộp</th>
                     <th className="px-4 py-3 text-left">Trạng thái</th>
+                    <th className="px-4 py-3 text-right">Hoá đơn</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {rows.map((i) => {
                     const vi = violations.find((v) => v.id === i.violationId)
+                    const veh = vi?.vehicleId ? vehicles.find((v) => v.id === vi.vehicleId) : undefined
                     return (
                       <tr key={i.id} className="cursor-pointer hover:bg-slate-50">
                         <td className="px-4 py-3 font-mono font-semibold text-slate-900">
@@ -170,6 +177,20 @@ function CitizenInvoices() {
                         </td>
                         <td className="px-4 py-3">
                           <InvoiceStatusBadge status={i.effectiveStatus} />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <ExportInvoiceButton
+                            compact
+                            data={{
+                              invoice: i,
+                              violation: vi,
+                              plate: veh?.licensePlate,
+                              vehicleLabel: veh ? `${veh.brand} ${veh.model} · ${veh.color}` : null,
+                              ownerName: user?.fullName,
+                              ownerNationalId: user?.nationalId,
+                              exportedBy: user?.fullName,
+                            }}
+                          />
                         </td>
                       </tr>
                     )

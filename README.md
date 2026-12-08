@@ -1,6 +1,6 @@
 # Hệ Thống Quản Lý Và Xử Lý Vi Phạm Giao Thông
 
-Ứng dụng web hỗ trợ lực lượng cảnh sát giao thông **phát hiện, xác minh và xử phạt vi phạm** dựa trên camera giám sát kết hợp **AI (YOLO)**: nhận diện biển số từ ảnh và **tự phát hiện xe vượt đèn đỏ từ video camera**. Công dân có thể **tra cứu vi phạm, hóa đơn, giấy phép lái xe, nhận thông báo** và xác nhận thông tin phương tiện của mình.
+Ứng dụng web hỗ trợ lực lượng cảnh sát giao thông **phát hiện, xác minh và xử phạt vi phạm** dựa trên camera giám sát kết hợp **AI (YOLO)**: nhận diện biển số từ ảnh và **tự phát hiện xe vượt đèn đỏ từ video camera**. Công dân có thể **tra cứu vi phạm, hóa đơn, giấy phép lái xe, nhận thông báo**, xác nhận thông tin phương tiện và **nộp phạt bằng chuyển khoản VietQR** (hệ thống **tự đối soát qua webhook SePay**). Người dân không cần tài khoản vẫn **tra cứu phạt nguội theo biển số** ngay trên trang chủ.
 
 > Đồ án tốt nghiệp — Nguyễn Sỹ Huy Hoàng
 
@@ -17,7 +17,6 @@
 - [Chạy Trên Máy (Local)](#chạy-trên-máy-local)
 - [Triển Khai (Deploy) Miễn Phí](#triển-khai-deploy-miễn-phí)
 - [Biến Môi Trường](#biến-môi-trường)
-- [Kiểm Thử](#kiểm-thử)
 - [Tài Khoản Mẫu](#tài-khoản-mẫu)
 - [Phân Quyền](#phân-quyền)
 - [Tài Liệu Thiết Kế](#tài-liệu-thiết-kế)
@@ -27,9 +26,14 @@
 
 ## Chức Năng
 
+### Khách (không cần tài khoản)
+- **Trang chủ tra cứu phạt nguội:** nhập biển số, xem các vi phạm đã được xác minh (thời gian, địa điểm, mức phạt, trạng thái nộp phạt); không có vi phạm thì hiện lời chúc mừng
+- Nút **Đăng nhập** ở góc trên bên phải
+
 ### Chung (mọi người dùng)
 - Đăng nhập bằng **email, số CCCD hoặc số điện thoại**; đăng xuất
 - Bắt buộc **đổi mật khẩu ở lần đăng nhập đầu tiên** (tài khoản do cán bộ / quản trị viên cấp)
+- **Quên mật khẩu:** nhận mã OTP qua email, xác thực mã rồi đặt mật khẩu mới
 - Đổi mật khẩu; ghi nhận **lịch sử đăng nhập** (thành công / thất bại, IP, trình duyệt)
 
 ### Quản trị viên (`ADMIN`)
@@ -49,9 +53,9 @@ Quản trị viên cũng dùng được toàn bộ chức năng của cán bộ 
 | Phương tiện | Xem / tìm kiếm, đăng ký mới, cập nhật, **cập nhật biển số qua ảnh tải lên**, chuyển nhượng quyền sở hữu |
 | Vi phạm | Danh sách có bộ lọc, xem chi tiết, thêm vi phạm thủ công kèm ảnh bằng chứng, xác minh, từ chối, chỉnh sửa biển số |
 | Hàng đợi AI | Duyệt các vi phạm do AI phát hiện (`AI_PENDING`), xem **ảnh chụp kèm khung biển số**: xác minh, xác minh và phát hành hóa đơn, hoặc từ chối |
-| Hóa đơn | Danh sách biên lai, phát hành hóa đơn từ vi phạm đã xác minh, hủy biên lai (kèm lý do) |
+| Hóa đơn | Danh sách biên lai, phát hành hóa đơn từ vi phạm đã xác minh, hủy biên lai (kèm lý do), **xác nhận nộp trực tiếp tại cơ quan** (nhập mã giao dịch), xuất biên lai PDF |
 | Camera | Danh sách camera, gắn video, **cấu hình vạch dừng và đèn tín hiệu**, **bật / tắt giám sát AI**, xem **khung hình trực tiếp** có vẽ khung xe và biển số |
-| Báo cáo | Thống kê theo kỳ (diễn biến vi phạm và thu phạt, cơ cấu loại vi phạm, địa điểm nhiều vi phạm), xuất CSV |
+| Báo cáo | **Chọn kỳ thống kê** (các mốc có sẵn hoặc khoảng ngày tự chọn): diễn biến vi phạm và thu phạt, cơ cấu loại vi phạm, địa điểm nhiều vi phạm; **xuất báo cáo PDF** |
 
 **Giám sát camera bằng AI (vượt đèn đỏ):** khi bật giám sát, AI Service phát video của camera theo vòng lặp, dùng YOLO (`yolo11n.pt`) + ByteTrack theo dõi từng xe, xác định trạng thái đèn và phát hiện xe **vượt vạch dừng khi đèn đỏ**. Biển số được đọc từ nhiều khung hình lúc xe còn gần camera. Backend định kỳ lấy sự kiện mới, lưu vào `camera_events` và tạo vi phạm `AI_PENDING` (gộp sự kiện trùng của cùng một xe) để cán bộ duyệt.
 
@@ -63,11 +67,18 @@ Quản trị viên cũng dùng được toàn bộ chức năng của cán bộ 
 | Thông báo | **Chuông thông báo** trong ứng dụng khi có vi phạm mới được xác minh; đánh dấu đã đọc |
 | Phương tiện | Xem phương tiện đứng tên; **xác nhận**, **yêu cầu chỉnh sửa** hoặc **từ chối** thông tin do cán bộ đăng ký |
 | Vi phạm | Tra cứu vi phạm, lọc theo xe / loại / trạng thái / thời gian, xem chi tiết và hóa đơn liên quan |
-| Hóa đơn | Danh sách hóa đơn theo trạng thái (chưa nộp, quá hạn, đã nộp), xem chi tiết |
+| Hóa đơn | Danh sách hóa đơn theo trạng thái (chưa nộp, quá hạn, đã nộp), xem chi tiết, **nộp phạt bằng mã VietQR**, xuất hóa đơn PDF |
 
 Khi vi phạm được xác minh, công dân nhận **thông báo trong ứng dụng** và **email** (nếu có email).
 
-> **Đang phát triển:** *Quên mật khẩu* và *Khiếu nại vi phạm* đã có giao diện nhưng backend chưa có API tương ứng.
+Công dân và cán bộ đều **xuất được hoá đơn / biên lai ra file PDF** (số tiền ghi cả bằng chữ).
+
+**Nộp phạt bằng chuyển khoản (VietQR + SePay):**
+1. Công dân mở hóa đơn chưa nộp → backend tạo **mã VietQR động** (chuẩn NAPAS/EMVCo, tạo ngay trên server) chứa số tài khoản nhận, số tiền và nội dung chuẩn `CSGT <mã biên lai> <lỗi> <tên>`.
+2. Công dân quét mã bằng app ngân hàng và chuyển khoản.
+3. SePay theo dõi tài khoản nhận tiền, gọi webhook `POST /api/webhooks/sepay`. Giao dịch **khớp cả mã biên lai và số tiền** → hóa đơn tự chuyển `PAID`, công dân nhận thông báo + email. Không cần gửi ảnh bill, không cần cán bộ duyệt.
+4. Trang hóa đơn hỏi trạng thái vài giây một lần nên công dân thấy kết quả ngay sau khi chuyển.
+5. Giao dịch thiếu mã, sai số tiền hoặc chuyển vào hóa đơn đã nộp / đã hủy được lưu lại để cán bộ **gán tay** hoặc **đóng** (`/api/officer/bank-transactions`). Nộp tiền mặt tại cơ quan thì cán bộ xác nhận trực tiếp trên hóa đơn.
 
 ---
 
@@ -83,7 +94,9 @@ Khi vi phạm được xác minh, công dân nhận **thông báo trong ứng d�
                             ┌──────────▼───┐  ┌───▼─────────────────────────────┐
                             │  MySQL 8.0   │  │ Dịch vụ ngoài                   │
                             │  Port 3309   │  │ • Cloudinary (lưu ảnh, video)   │
-                            └──────────────┘  │ • Gmail SMTP / Brevo (gửi mail) │
+                            └──────────────┘  │ • Gmail API (gửi mail)          │
+                                              │ • SePay ──webhook──▶ backend    │
+                                              │   (báo giao dịch chuyển khoản)  │
                                               └─────────────────────────────────┘
 ```
 
@@ -95,8 +108,9 @@ Khi vi phạm được xác minh, công dân nhận **thông báo trong ứng d�
    - **Thủ công:** cán bộ lập vi phạm (`source = OFFICER`)
 2. Vi phạm do AI ghi nhận nằm trong **hàng đợi AI**; cán bộ kiểm tra, sửa biển số nếu cần → **xác minh** (`OFFICER_VERIFIED`) hoặc **từ chối** (`REJECTED`)
 3. Khi xác minh, chủ phương tiện nhận **thông báo trong ứng dụng + email**
-4. Phát hành hóa đơn → vi phạm chuyển sang `INVOICED`, hóa đơn ở trạng thái `UNPAID`
-5. Công dân đăng nhập để tra cứu vi phạm và hóa đơn của mình
+4. Phát hành hóa đơn → vi phạm chuyển sang `INVOICED`, hóa đơn ở trạng thái `UNPAID` (quá hạn nộp → `OVERDUE`)
+5. Công dân đăng nhập để tra cứu vi phạm và hóa đơn của mình; người không có tài khoản tra cứu phạt nguội theo biển số ở trang chủ
+6. Công dân nộp phạt bằng VietQR → SePay báo giao dịch → hóa đơn tự chuyển `PAID` (hoặc cán bộ xác nhận khi nộp trực tiếp)
 
 ---
 
@@ -110,6 +124,7 @@ Khi vi phạm được xác minh, công dân nhận **thông báo trong ứng d�
 | TanStack Router | 1.31 | Định tuyến theo file (`src/routes`) |
 | Tailwind CSS | 3.4 | Giao diện |
 | Recharts | 2.15 | Biểu đồ tổng quan, báo cáo |
+| pdfmake | 0.2 | Xuất báo cáo thống kê và hóa đơn ra PDF ngay trên trình duyệt |
 | Zustand | 4.5 | Quản lý state |
 | Lucide React, Sonner | — | Icon, thông báo toast |
 
@@ -120,10 +135,11 @@ Khi vi phạm được xác minh, công dân nhận **thông báo trong ứng d�
 | Express | 5.2 | REST API |
 | Knex.js + mysql2 | 3.3 / 3.24 | Query builder, migration, seed (hỗ trợ SSL cho DB cloud) |
 | jsonwebtoken, bcryptjs | 9.0 / 3.0 | Xác thực JWT, băm mật khẩu |
-| axios, form-data | 1.20 / 4.0 | Gọi AI Service, Brevo API |
+| axios, form-data | 1.20 / 4.0 | Gọi AI Service, Gmail API |
 | cloudinary | 2.11 | Lưu ảnh biển số, ảnh bằng chứng, video camera |
-| nodemailer | 6.10 | Gửi email qua SMTP (Gmail hoặc Brevo) |
+| nodemailer | 6.10 | Dựng nội dung email; gửi qua SMTP khi chạy local |
 | sharp | 0.33 | Xử lý ảnh |
+| qrcode | 1.5 | Vẽ ảnh mã VietQR nộp phạt |
 
 ### AI Service
 | Công nghệ | Mục đích |
@@ -144,19 +160,23 @@ MySQL 8.0 (local) / TiDB Cloud (tương thích MySQL, khi deploy), Docker Compos
 ```
 DoAnTotNghiep/
 ├── docker-compose.yml               # MySQL + Backend + AI Service
-├── docs/                            # Tài liệu thiết kế (ERD, use case, activity, sequence, giao diện)
-│   └── NguyenSyHuyHoang_DATN.docx   # Báo cáo đồ án (Phụ lục 2: kết quả kiểm thử tự động)
+├── docs/                            # Tài liệu thiết kế (ERD, use case, activity, sequence, giao diện,
+│   │                                # quy trình huấn luyện model)
+│   ├── NguyenSyHuyHoang_2251220179.docx  # Báo cáo đồ án (Word)
+│   └── NguyenSyHuyHoang_2251220179.pdf   # Báo cáo đồ án (PDF)
 │
 ├── frontend/                        # React + TypeScript SPA
 │   ├── vercel.json                  # Rewrite mọi đường dẫn về index.html khi deploy trên Vercel
-│   ├── test/                        # format.test.ts — kiểm thử hàm định dạng (node:test)
 │   └── src/
 │       ├── components/              # AppShell, ui, ChangePasswordModal, PlateImageUpload,
-│       │                            # LiveFeed, RedLightVideo, NotificationBell, DriverLicenseList
-│       ├── lib/                     # api.ts, auth.tsx, types.ts, format.ts, cn.ts
+│       │                            # LiveFeed, RedLightVideo, NotificationBell, DriverLicenseList,
+│       │                            # VietQrPayment, ExportInvoiceButton, PeriodFilter
+│       ├── lib/                     # api.ts, auth.tsx, types.ts, format.ts, cn.ts,
+│       │                            # pdfReport.ts (báo cáo), pdfInvoice.ts (hoá đơn PDF)
 │       └── routes/
-│           ├── index.tsx            # Đăng nhập
-│           ├── forgot_password.tsx  # Quên mật khẩu (chưa có API)
+│           ├── index.tsx            # Trang chủ: tra cứu phạt nguội theo biển số
+│           ├── login.tsx            # Đăng nhập
+│           ├── forgot_password.tsx  # Quên mật khẩu bằng mã OTP qua email
 │           ├── admin/               # dashboard, users
 │           ├── citizen/             # dashboard, profile, vehicles/, violations/, invoices/
 │           └── officer/             # dashboard, scan, citizens, vehicles, violations/,
@@ -165,26 +185,31 @@ DoAnTotNghiep/
 ├── backend/                         # Node.js + Express REST API
 │   ├── knexfile.js                  # Cấu hình DB (có SSL khi DB_SSL=true)
 │   ├── .env.example
-│   ├── test/                        # Kiểm thử node:test (npm test)
-│   │   ├── helpers.js               # Tạo DB kiểm thử, chạy server thật, gọi API
-│   │   ├── unit.test.js             # Kiểm thử đơn vị: mappers, helpers, middleware
-│   │   └── auth / violations / management / admin / citizen .test.js  # Kiểm thử tích hợp API
 │   └── src/
 │       ├── server.js                # Entry point, khởi động vòng đồng bộ giám sát camera
-│       ├── routes/                  # authRoutes, adminRoutes, citizenRoutes, officerRoutes
-│       ├── controllers/             # auth, admin, citizen/, officer/, violation/
+│       ├── routes/                  # authRoutes, adminRoutes, citizenRoutes, officerRoutes,
+│       │                            # publicRoutes (tra cứu không cần đăng nhập),
+│       │                            # webhookRoutes (nhận webhook SePay)
+│       ├── controllers/             # auth, passwordReset (quên mật khẩu), public, admin/,
+│       │                            # citizen/, officer/, violation/, paymentReport (VietQR,
+│       │                            # xác nhận nộp), bankTransaction (giao dịch SePay)
 │       ├── middlewares/             # authMiddleware (JWT), roleMiddleware (phân quyền)
 │       ├── services/
 │       │   ├── plateRecognition.js  # Gọi AI nhận diện biển số
 │       │   ├── cameraMonitoring.js  # Bật/tắt giám sát, lấy sự kiện từ AI, tạo vi phạm
-│       │   ├── notifications.js     # Thông báo trong ứng dụng + email vi phạm
-│       │   ├── mailer.js            # Gửi email: Brevo API / SMTP / Gmail
-│       │   └── imageStorage.js      # Upload Cloudinary
+│       │   ├── notifications.js     # Thông báo trong ứng dụng + email vi phạm / hóa đơn
+│       │   ├── accountEmail.js      # Email cấp tài khoản, mã OTP quên mật khẩu
+│       │   ├── mailer.js            # Gửi email: Gmail API / SMTP
+│       │   ├── imageStorage.js      # Upload Cloudinary
+│       │   ├── vietqr.js            # Tạo chuỗi + ảnh mã VietQR (CRC16, không gọi dịch vụ ngoài)
+│       │   ├── sepayWebhook.js      # Xác thực webhook SePay, đối chiếu giao dịch với hóa đơn
+│       │   └── invoicePayment.js    # Xác nhận hóa đơn đã nộp (dùng chung cho webhook / cán bộ)
 │       ├── utils/                   # mappers, trustSystemCa
 │       └── db/
 │           ├── knex.js              # Khởi tạo kết nối Knex
 │           ├── migrations/          # Tạo bảng + các migration bổ sung
-│           └── seeds/               # Dữ liệu mẫu
+│           └── seeds/               # 001_seed_data (dữ liệu mẫu), seed_demo_report
+│                                    # (dữ liệu mô phỏng chụp giao diện, chỉ chạy trên DB *_demo)
 │
 └── ai-service/                      # Python FastAPI
     ├── Dockerfile                   # Python 3.11-slim, torch CPU, port 7860
@@ -194,8 +219,9 @@ DoAnTotNghiep/
     ├── red_light.py                 # Phát hiện vượt đèn đỏ (YOLO + ByteTrack + đọc biển)
     ├── plate_utils.py               # Ghép ký tự thành chuỗi biển số
     ├── bytetrack_traffic.yaml       # Cấu hình tracker
-    ├── tests/                       # pytest: test_plate_utils, test_red_light, test_api
-    └── models/                      # detect_plate.pt, read_characters.pt, yolo11n.pt
+    ├── models/                      # detect_plate.pt, read_characters.pt, yolo11n.pt
+    └── KetQuaTrain/KyTu/            # Kết quả huấn luyện model đọc ký tự (args, results.csv,
+                                     # đường cong P/R/F1, confusion matrix, weights)
 ```
 
 ---
@@ -215,7 +241,10 @@ MySQL 8.0, toàn bộ schema quản lý bằng **Knex migrations**. Sơ đồ qu
 | `camera_events` | Sự kiện AI ghi nhận từ camera: biển số, độ tin cậy, trạng thái đèn, loại xe, `track_id`, khung biển số |
 | `camera_analysis_jobs` | Lịch sử các lần AI phân tích video camera (tiến độ, số vi phạm tạo, số bản trùng bỏ qua, lỗi) |
 | `violations` | Vi phạm: nguồn (`AI` / `OFFICER`), biển số AI đọc và biển số đã hiệu chỉnh, ảnh bằng chứng, ảnh và khung biển số, trạng thái `AI_PENDING` → `OFFICER_VERIFIED` / `REJECTED` → `INVOICED` |
-| `invoices` | Hóa đơn phạt: mã, số tiền, hạn nộp, trạng thái `UNPAID` / `PAID` / `OVERDUE` / `CANCELLED` |
+| `invoices` | Hóa đơn phạt: mã, số tiền, hạn nộp, mã giao dịch ngân hàng, trạng thái `UNPAID` / `PAID` / `OVERDUE` / `CANCELLED` |
+| `bank_transactions` | Giao dịch SePay báo về (lưu nguyên gốc, chống trùng theo mã SePay) và kết quả đối chiếu: `MATCHED` / `MANUAL_MATCHED` / `UNMATCHED` / `AMOUNT_MISMATCH` / `INVOICE_NOT_PAYABLE` / `IGNORED` / `DISMISSED` |
+| `payment_reports` | Báo nộp kèm ảnh bill của luồng cũ (trước khi có SePay), giữ lại để tương thích dữ liệu |
+| `password_resets` | Yêu cầu quên mật khẩu: bản băm mã OTP (hết hạn 10 phút, tối đa 5 lần nhập sai), bản băm reset token dùng một lần |
 | `notifications` | Thông báo (`EMAIL` / `SMS` / `APP_PUSH`), gắn với vi phạm, trạng thái đã đọc |
 | `login_history` | Lịch sử đăng nhập: kết quả, lý do thất bại, IP, user agent |
 | `audit_logs` | Nhật ký thao tác phục vụ truy vết |
@@ -233,6 +262,14 @@ Các endpoint cần xác thực gửi kèm header `Authorization: Bearer <JWT_TO
 | POST | `/logout` | JWT | Đăng xuất |
 | GET | `/me` | JWT | Thông tin người dùng hiện tại |
 | PATCH | `/change-password` | JWT | Đổi mật khẩu |
+| POST | `/forgot-password` | — | Gửi mã OTP đặt lại mật khẩu tới email |
+| POST | `/verify-otp` | — | Xác thực mã OTP, trả `resetToken` |
+| POST | `/reset-password` | — | Đặt mật khẩu mới bằng `resetToken` |
+
+### Công khai — `/api/public`
+| Method | Endpoint | Auth | Mô tả |
+|--------|----------|:----:|-------|
+| GET | `/violations/lookup?plate=` | — | Tra cứu phạt nguội theo biển số (chỉ vi phạm đã xác minh, không trả thông tin chủ xe, tối đa 30 lượt/phút mỗi IP) |
 
 ### Quản trị — `/api/admin` (role `ADMIN`)
 | Method | Endpoint | Mô tả |
@@ -254,6 +291,8 @@ Các endpoint cần xác thực gửi kèm header `Authorization: Bearer <JWT_TO
 | POST | `/vehicles/:id/approve` | Xác nhận thông tin phương tiện |
 | POST | `/vehicles/:id/request-revision` | Yêu cầu cán bộ chỉnh sửa thông tin |
 | POST | `/vehicles/:id/reject` | Từ chối thông tin phương tiện |
+| GET | `/invoices/:id/vietqr` | Mã VietQR để nộp phạt hóa đơn (ảnh QR, số tài khoản, số tiền, nội dung chuyển khoản) |
+| GET | `/invoices/:id/payment-status` | Trạng thái nộp phạt của hóa đơn (trang hóa đơn hỏi định kỳ) |
 
 ### Cán bộ — `/api/officer` (role `OFFICER` hoặc `ADMIN`)
 | Method | Endpoint | Mô tả |
@@ -282,6 +321,15 @@ Các endpoint cần xác thực gửi kèm header `Authorization: Bearer <JWT_TO
 | PATCH | `/violations/:id/plate` | Chỉnh sửa biển số |
 | POST | `/violations/:id/invoice` | Phát hành hóa đơn |
 | POST | `/invoices/:id/cancel` | Hủy biên lai |
+| POST | `/invoices/:id/confirm-payment` | Xác nhận đã nộp phạt (nộp trực tiếp, kèm mã giao dịch) |
+| GET | `/bank-transactions` | Giao dịch SePay chưa khớp / cần xử lý |
+| POST | `/bank-transactions/:id/assign` | Gán giao dịch vào một hóa đơn → hóa đơn `PAID` |
+| POST | `/bank-transactions/:id/dismiss` | Đóng giao dịch (vd đã hoàn tiền ngoài hệ thống) |
+
+### Webhook — `/api/webhooks`
+| Method | Endpoint | Auth | Mô tả |
+|--------|----------|:----:|-------|
+| POST | `/sepay` | `Authorization: Apikey <SEPAY_WEBHOOK_KEY>` | SePay báo biến động số dư; tự đối chiếu với hóa đơn theo mã biên lai và số tiền |
 
 ### AI Service — `http://localhost:8000`
 | Method | Endpoint | Mô tả |
@@ -402,7 +450,7 @@ Mở `http://localhost:5173`. Vite tự proxy `/api` sang `http://localhost:5000
 
 ```
 Người dùng ──► Vercel (frontend) ──► Render (backend) ──► TiDB Cloud Starter (CSDL tương thích MySQL)
-                                          │      └──────► Brevo (gửi email)
+                                          │      └──────► Gmail API (gửi email)
                                           └──► ngrok ──► máy cá nhân: AI Service
 ```
 
@@ -411,7 +459,7 @@ Người dùng ──► Vercel (frontend) ──► Render (backend) ──► 
 | Frontend | **Vercel** (Hobby) | Root Directory `frontend`, biến `VITE_API_URL` = URL backend trên Render |
 | Backend | **Render** (Free Web Service) | Root Directory `backend`, Language **Node**, Build `npm install`, Start `npm start`, Health Check `/health`. Ngủ sau 15 phút không có request, lần gọi đầu mất ~30–50 giây |
 | CSDL | **TiDB Cloud Starter** | Free 5 GiB, bắt buộc SSL (`DB_SSL=true`), user có tiền tố dạng `xxxx.root` |
-| Email | **Brevo** | Render free chặn cổng SMTP 25/465/587 → gửi qua Brevo API (`BREVO_API_KEY`) hoặc Brevo SMTP cổng 2525 |
+| Email | **Gmail API** | Render free chặn cổng SMTP 25/465/587 → gửi qua Gmail API (HTTPS, OAuth 2.0) bằng `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` |
 | AI Service | **Máy cá nhân + ngrok** | Mở cổng 8000 ra internet bằng domain cố định miễn phí của ngrok, đặt `AI_SERVICE_URL` trên Render |
 
 **Thứ tự triển khai**
@@ -430,12 +478,13 @@ Người dùng ──► Vercel (frontend) ──► Render (backend) ──► 
 3. **Render:** tạo Web Service từ repo, nhánh `main`, điền biến môi trường (`NODE_ENV=production`, `DB_*`, `DB_SSL=true`, `JWT_SECRET`, `CLOUDINARY_*`, biến email). **Không** đặt `PORT`.
 4. **Vercel:** import repo, Root Directory `frontend`, `VITE_API_URL=https://<ten>.onrender.com` (không có `/` cuối). Sửa biến này phải **Redeploy** mới có hiệu lực.
 5. **Nối lại:** trên Render đặt `FRONTEND_URL=https://<ten>.vercel.app` (dùng cho link trong email).
-6. **Email (Brevo):** xác minh địa chỉ người gửi (Senders), tạo API key với quyền *Transactional email = All* (hoặc SMTP key), đặt biến tương ứng trên Render.
+6. **Email (Gmail API):** Google Cloud Console → bật Gmail API → tạo OAuth client, để OAuth consent screen ở *In production* (Testing thì refresh token hết hạn sau 7 ngày) → dùng OAuth Playground cấp scope `https://www.googleapis.com/auth/gmail.send` để lấy refresh token → đặt `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `EMAIL_FROM` trên Render.
 7. **AI Service:** bật AI trên máy (`docker compose up -d ai-service` hoặc `uvicorn`), mở tunnel và giữ cửa sổ này mở:
    ```powershell
    ngrok http --domain=<domain>.ngrok-free.dev 8000
    ```
    Trên Render đặt `AI_SERVICE_URL=https://<domain>.ngrok-free.dev`. Khi máy hoặc ngrok tắt, các chức năng AI báo "Không kết nối được AI service", các chức năng khác vẫn chạy.
+8. **Nộp phạt (VietQR + SePay):** trên Render đặt `VIETQR_BANK_BIN`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME`. Trên [my.sepay.vn](https://my.sepay.vn) liên kết tài khoản nhận tiền phạt → tạo webhook trỏ tới `https://<ten>.onrender.com/api/webhooks/sepay`, kiểu chứng thực **API Key** → đặt cùng giá trị đó vào `SEPAY_WEBHOOK_KEY` trên Render. Để trống `SEPAY_WEBHOOK_KEY` thì webhook bị tắt, cán bộ xác nhận nộp phạt thủ công.
 
 **Kiểm tra:** `https://<ten>.onrender.com/health` trả về `{"status":"OK"}` (mở đường dẫn gốc `/` sẽ nhận `Route not found`, là bình thường vì backend chỉ có API).
 
@@ -458,11 +507,16 @@ Khi chạy bằng Docker Compose, `docker-compose.yml` ghi đè `PORT`, `DB_*`, 
 | `FRONTEND_URL` | URL frontend, dùng để tạo link trong email (local: `http://localhost:5173`) |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` | Lưu trữ ảnh, video |
 | `EMAIL_USER`, `EMAIL_PASS` | Gmail và App Password — gửi mail khi chạy local |
-| `BREVO_API_KEY` | Gửi mail qua Brevo HTTP API (ưu tiên cao nhất) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Gửi mail qua SMTP khác, vd Brevo: `smtp-relay.brevo.com`, cổng `2525`, SMTP login, SMTP key |
-| `EMAIL_FROM` | Địa chỉ người gửi (với Brevo phải là địa chỉ đã xác minh; để trống thì lấy `EMAIL_USER`) |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Gửi mail qua Gmail API (ưu tiên cao nhất, dùng khi deploy) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | (Tùy chọn) Gửi mail qua một máy chủ SMTP khác khi chạy local |
+| `EMAIL_FROM` | Địa chỉ người gửi, là chính tài khoản Gmail đã cấp quyền (để trống thì lấy `EMAIL_USER`) |
+| `VIETQR_BANK_BIN` | Mã BIN 6 số của ngân hàng nhận tiền phạt (vd `970436` Vietcombank, `970418` BIDV, `970422` MB) |
+| `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME` | Số tài khoản và tên chủ tài khoản (in hoa không dấu) in trong mã QR |
+| `VIETQR_BANK_NAME` | (Tùy chọn) Tên ngân hàng hiển thị; để trống thì tra theo mã BIN |
+| `SEPAY_WEBHOOK_KEY` | API key khai báo khi tạo webhook trên SePay; để trống = tắt webhook |
+| `SEPAY_ACCOUNT_NO` | (Tùy chọn) Số tài khoản SePay theo dõi; để trống thì dùng `VIETQR_ACCOUNT_NO` |
 
-**Cách gửi email được chọn theo thứ tự:** có `BREVO_API_KEY` → Brevo API; không có thì có `SMTP_HOST` → SMTP đó; không có cả hai → Gmail (`EMAIL_USER` + `EMAIL_PASS`). Gửi mail thất bại không làm hỏng thao tác chính, lỗi được ghi vào log (`Lỗi gửi email...`).
+**Cách gửi email được chọn theo thứ tự:** có đủ ba biến `GMAIL_*` → Gmail API; không có thì có `SMTP_HOST` → SMTP đó; không có cả hai → Gmail SMTP (`EMAIL_USER` + `EMAIL_PASS`). Gửi mail thất bại không làm hỏng thao tác chính, lỗi được ghi vào log (`Lỗi gửi email...`).
 
 ### Frontend
 | Biến | Mô tả |
@@ -470,49 +524,6 @@ Khi chạy bằng Docker Compose, `docker-compose.yml` ghi đè `PORT`, `DB_*`, 
 | `VITE_API_URL` | URL tuyệt đối của backend khi deploy (bỏ trống khi chạy local để dùng proxy của Vite). Được gắn lúc build |
 
 > ⚠️ Không commit file `.env`, không đưa API key / mật khẩu vào code.
-
----
-
-## Kiểm Thử
-
-Bộ kiểm thử tự động gồm **137 ca trong 10 tệp**. Lần chạy ngày 30/11/2026: tất cả đều đạt, và `npm run build` của frontend cũng thành công. Kết quả chi tiết có trong **Phụ lục 2** của báo cáo [`docs/NguyenSyHuyHoang_DATN.docx`](docs/NguyenSyHuyHoang_DATN.docx).
-
-| Thành phần | Tệp | Phạm vi | Số ca |
-|------------|-----|---------|-------|
-| Backend | `test/unit.test.js` | Mappers, xử lý lỗi trùng, chuẩn hoá biển số, middleware JWT / phân quyền | 19 |
-| | `test/auth.test.js` | Health check, đăng nhập, lịch sử đăng nhập, đổi mật khẩu, đăng xuất, phân quyền | 16 |
-| | `test/violations.test.js` | Danh sách / phân trang vi phạm, hàng đợi AI, xác minh / từ chối, sửa biển, ghi nhận thủ công, biên lai | 21 |
-| | `test/management.test.js` | Cấp tài khoản công dân, đăng ký và sang tên phương tiện, GPLX | 16 |
-| | `test/admin.test.js` | Thống kê, khoá / mở khoá tài khoản, thêm cán bộ | 12 |
-| | `test/citizen.test.js` | Trang chủ công dân, thông báo vi phạm, GPLX, xác nhận phương tiện | 12 |
-| AI Service | `tests/test_plate_utils.py` | Ghép ký tự thành biển số (NMS, biển 1 / 2 hàng, biển nghiêng) | 7 |
-| | `tests/test_red_light.py` | Đèn giả lập / đèn thật, vạch dừng, gộp kết quả đọc biển | 21 |
-| | `tests/test_api.py` | `/health`, `/api/ai/detect-plate`, API giám sát camera | 9 |
-| Frontend | `test/format.test.ts` | Định dạng tiền VND, ngày giờ | 4 |
-
-**Chạy kiểm thử:**
-
-```powershell
-# Backend — cần MySQL Docker (cổng 3309) đang chạy
-docker start DoAnTotNghiep-DB
-cd backend
-npm test
-
-# AI Service — cần pytest và httpx (không có trong requirements.txt)
-cd ../ai-service
-pip install pytest httpx
-python -m pytest tests -v
-
-# Frontend
-cd ../frontend
-npm test
-npm run build
-```
-
-- Kiểm thử tích hợp của backend **xoá và tạo lại database riêng `DoAnTotNghiep_test`** (migrate + seed), rồi chạy `src/server.js` ở một cổng trống. Database phát triển và TiDB không bị ảnh hưởng. Có thể đổi kết nối bằng các biến `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` và `TEST_DB_NAME`.
-- Khi chạy kiểm thử, email bị tắt (không gửi thư tới các địa chỉ trong dữ liệu mẫu), Cloudinary dùng URL giả, và backend không gọi AI Service.
-- Kiểm thử backend và frontend dùng `node:test` có sẵn (cần **Node.js 22 trở lên**), không cài thêm thư viện.
-- Ca nhận diện biển số chỉ dùng ảnh tổng hợp để kiểm tra model phát hiện đúng **vùng biển**, không dùng để đánh giá độ chính xác đọc ký tự.
 
 ---
 
@@ -528,23 +539,28 @@ Sau khi chạy seed, mật khẩu mặc định của mọi tài khoản là **`
 | Công dân | Huy Hoàng | `001095777666` | `michael290204@gmail.com` |
 | Công dân | Michael Hoàng | `001095333222` | `nshhoang2902@gmail.com` |
 
-Tài khoản công dân phải đổi mật khẩu ở lần đăng nhập đầu. Công dân do cán bộ tạo mới cũng có mật khẩu mặc định `123456` và nhận thông tin tài khoản qua email.
+Dữ liệu mẫu còn có thêm 2 cán bộ (`tuan.le@traffic.gov.vn`, `ha.pham@traffic.gov.vn`) và nhiều công dân, phương tiện, vi phạm, hóa đơn khác để xem thống kê.
+
+Tài khoản có cờ `must_change_password` phải đổi mật khẩu ở lần đăng nhập đầu. Công dân do cán bộ tạo mới cũng có mật khẩu mặc định `123456` và nhận thông tin tài khoản qua email.
 
 ---
 
 ## Phân Quyền
 
-| Chức năng | CITIZEN | OFFICER | ADMIN |
-|-----------|:-------:|:-------:|:-----:|
-| Đăng nhập, đổi mật khẩu | ✅ | ✅ | ✅ |
-| Xem phương tiện, vi phạm, hóa đơn, GPLX, thông báo của bản thân | ✅ | — | — |
-| Xác nhận / phản hồi thông tin phương tiện | ✅ | — | — |
-| Quét, tra cứu biển số | ❌ | ✅ | ✅ |
-| Quản lý công dân, GPLX, phương tiện | ❌ | ✅ | ✅ |
-| Quản lý vi phạm, duyệt hàng đợi AI | ❌ | ✅ | ✅ |
-| Phát hành, hủy hóa đơn | ❌ | ✅ | ✅ |
-| Giám sát camera, xem báo cáo | ❌ | ✅ | ✅ |
-| Thống kê hệ thống, quản lý người dùng, thêm cán bộ, khóa tài khoản | ❌ | ❌ | ✅ |
+| Chức năng | Khách | CITIZEN | OFFICER | ADMIN |
+|-----------|:-----:|:-------:|:-------:|:-----:|
+| Tra cứu phạt nguội theo biển số (trang chủ) | ✅ | ✅ | ✅ | ✅ |
+| Quên mật khẩu (OTP qua email) | ✅ | ✅ | ✅ | ✅ |
+| Đăng nhập, đổi mật khẩu | — | ✅ | ✅ | ✅ |
+| Xem phương tiện, vi phạm, hóa đơn, GPLX, thông báo của bản thân | ❌ | ✅ | — | — |
+| Xác nhận / phản hồi thông tin phương tiện | ❌ | ✅ | — | — |
+| Nộp phạt bằng VietQR | ❌ | ✅ | — | — |
+| Quét, tra cứu biển số | ❌ | ❌ | ✅ | ✅ |
+| Quản lý công dân, GPLX, phương tiện | ❌ | ❌ | ✅ | ✅ |
+| Quản lý vi phạm, duyệt hàng đợi AI | ❌ | ❌ | ✅ | ✅ |
+| Phát hành, hủy hóa đơn, xác nhận nộp phạt, xử lý giao dịch chưa khớp | ❌ | ❌ | ✅ | ✅ |
+| Giám sát camera, xem báo cáo | ❌ | ❌ | ✅ | ✅ |
+| Thống kê hệ thống, quản lý người dùng, thêm cán bộ, khóa tài khoản | ❌ | ❌ | ❌ | ✅ |
 
 ---
 
@@ -559,8 +575,9 @@ Tài khoản công dân phải đổi mật khẩu ở lần đăng nhập đầ
 | Use case phân rã | [`docs/usecase/phan_ra/`](docs/usecase/phan_ra/) |
 | Sơ đồ hoạt động | [`docs/activity/`](docs/activity/) |
 | Sơ đồ tuần tự | [`docs/sequence/`](docs/sequence/) |
-| Thiết kế giao diện | [`docs/giaodien/`](docs/giaodien/) |
-| Báo cáo đồ án (Phụ lục 2: kết quả kiểm thử) | [`docs/NguyenSyHuyHoang_DATN.docx`](docs/NguyenSyHuyHoang_DATN.docx) |
+| Thiết kế giao diện | [`docs/giaodien/`](docs/giaodien/) (màn hình mới: tra cứu phạt nguội, quên mật khẩu, hóa đơn VietQR ở [`docs/giaodien/moi/`](docs/giaodien/moi/)) |
+| Quy trình xây dựng model AI (thu thập, gán nhãn, huấn luyện, kết quả) | [`docs/thuattoan/`](docs/thuattoan/) |
+| Báo cáo đồ án | [`docs/NguyenSyHuyHoang_2251220179.docx`](docs/NguyenSyHuyHoang_2251220179.docx) · [`.pdf`](docs/NguyenSyHuyHoang_2251220179.pdf) |
 
 ---
 
@@ -570,6 +587,7 @@ Tài khoản công dân phải đổi mật khẩu ở lần đăng nhập đầ
   - `npm run db:migrate` — tạo / cập nhật bảng
   - `npm run db:seed` — **xóa dữ liệu** các bảng chính rồi nạp lại dữ liệu mẫu (giữ nguyên cấu trúc bảng; không xóa `camera_analysis_jobs` và file trên Cloudinary)
   - `npm run db:reset` — rollback toàn bộ → migrate → seed (dùng khi cấu trúc bảng hỏng hoặc sửa migration cũ)
+  - `seed_demo_report.js` — dữ liệu mô phỏng để chụp giao diện cho báo cáo, **chỉ chạy khi `DB_NAME` kết thúc bằng `_demo`** (trên DB thường tự bỏ qua)
   - Lệnh chạy vào CSDL nào là do biến môi trường của cửa sổ terminal: không đặt gì thì theo `backend/.env` (local); đặt `$env:DB_*` trỏ tới TiDB thì chạy trên CSDL đang deploy
 - **Migration:** bảng gốc đặt tiền tố `001_` … `009_`; thay đổi bổ sung đặt tiền tố ngày `YYYYMMDD_` để đảm bảo thứ tự chạy
 - **Không đổi tên** `backend/knexfile.js` và `backend/src/db/knex.js`: toàn bộ code `require` theo đúng tên này
@@ -578,4 +596,5 @@ Tài khoản công dân phải đổi mật khẩu ở lần đăng nhập đầ
 - **AI Service chỉ chạy 1 worker:** trạng thái giám sát camera được giữ trong bộ nhớ của tiến trình
 - **TanStack Router:** `src/routeTree.gen.ts` được sinh tự động khi chạy `npm run dev` / `npm run build`
 - **Build frontend** chạy `tsc` trước `vite build`: lỗi TypeScript sẽ làm build (và deploy Vercel) thất bại
-- **Kiểm thử:** chạy `npm test` trong `backend/` sau mỗi lần sửa API; thêm ca mới vào `backend/test/` (dùng `setupIntegration()` trong `helpers.js` để có DB sạch và server riêng)
+- **Thử webhook SePay khi chạy local:** gọi thẳng `POST http://localhost:5000/api/webhooks/sepay` với header `Authorization: Apikey <SEPAY_WEBHOOK_KEY>` và JSON có `id`, `transferType: "in"`, `transferAmount`, `content: "CSGT <mã biên lai> ..."`, `accountNumber`. Gửi lại cùng `id` sẽ bị bỏ qua (chống trùng)
+- **Rate limit tra cứu công khai:** `/api/public/violations/lookup` giới hạn 30 lượt/phút mỗi IP, đếm trong bộ nhớ tiến trình (khởi động lại backend thì đặt lại)

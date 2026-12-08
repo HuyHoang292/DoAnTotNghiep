@@ -10,6 +10,7 @@ const citizenRoutes = require('./routes/citizenRoutes');
 const officerRoutes = require('./routes/officerRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const webhookRoutes = require('./routes/webhookRoutes');
+const publicRoutes = require('./routes/publicRoutes');
 const { describeMailMode } = require('./services/mailer');
 const { startMonitoringLoop } = require('./services/cameraMonitoring');
 
@@ -31,6 +32,7 @@ app.use('/api/citizen', citizenRoutes);
 app.use('/api/officer', officerRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/webhooks', webhookRoutes);
+app.use('/api/public', publicRoutes);
 
 // 3. Health Check endpoint
 app.get('/health', (req, res) => {
