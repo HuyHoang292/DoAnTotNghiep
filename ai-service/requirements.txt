@@ -10,3 +10,7 @@ python-multipart
 numpy==2.2.6
 opencv-python-headless==4.10.0.84
 lap==0.5.13
+# Chạy mô hình phát hiện xe qua ONNX Runtime: cùng yolo11n.pt, cùng kích thước ảnh, nhanh hơn PyTorch trên CPU
+onnx==1.17.0
+onnxslim==0.1.101
+onnxruntime==1.21.1

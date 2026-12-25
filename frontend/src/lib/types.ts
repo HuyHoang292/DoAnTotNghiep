@@ -115,6 +115,7 @@ export type Camera = {
   videoUrl?: string | null
   stopLine?: StopLine | null
   signalConfig?: SignalConfig | null
+  turnConfig?: TurnConfig | null
   monitoring?: boolean
   status: CameraStatus
 }
@@ -147,6 +148,50 @@ export type VisionSignalConfig = {
 
 export type SignalConfig = SimulatedSignalConfig | VisionSignalConfig
 
+// Hướng đi của xe sau vạch dừng; UNKNOWN khi AI không xác định được
+export type Movement = 'RIGHT' | 'STRAIGHT' | 'LEFT'
+export type AiVehicleClass = 'car' | 'motorcycle' | 'bus' | 'truck'
+
+export const MOVEMENT_LABEL: Record<Movement | 'UNKNOWN', string> = {
+  RIGHT: 'Rẽ phải',
+  STRAIGHT: 'Đi thẳng',
+  LEFT: 'Rẽ trái',
+  UNKNOWN: 'Chưa xác định hướng',
+}
+
+// Loại phương tiện đăng ký; mức phạt tính theo loại này (ô tô / xe máy...)
+export const VEHICLE_TYPE_LABEL: Record<string, string> = {
+  CAR: 'Ô tô',
+  MOTORBIKE: 'Xe máy',
+  TRUCK: 'Xe tải',
+  BUS: 'Xe khách',
+  OTHER: 'Khác',
+}
+
+export const AI_VEHICLE_CLASS_LABEL: Record<AiVehicleClass, string> = {
+  car: 'Ô tô con',
+  motorcycle: 'Xe máy',
+  bus: 'Xe khách',
+  truck: 'Xe tải',
+}
+
+// Nguồn cho phép đi khi đèn chính đỏ: biển báo (luôn cho phép) hoặc đèn mũi tên (khi mũi tên sáng xanh).
+// vehicleClasses rỗng = mọi loại xe
+export type TurnPermission = {
+  movement: Movement
+  source: 'SIGN' | 'ARROW_LIGHT'
+  vehicleClasses: AiVehicleClass[]
+  roi?: NormalizedBox
+}
+
+// Vùng lối ra (đa giác, toạ độ 0..1) của từng hướng sau vạch dừng, và các nguồn cho phép
+export type TurnConfig = {
+  exitZones: Partial<Record<Movement, [number, number][]>>
+  permissions: TurnPermission[]
+  // Thời gian tối đa (giây) chờ xe qua vạch đi tới vùng lối ra
+  judgeSeconds?: number
+}
+
 export type MonitoringStatus = {
   status: 'STARTING' | 'RUNNING' | 'FAILED' | 'STOPPED' | 'AI_OFFLINE'
   error?: string | null
@@ -165,6 +210,8 @@ export type CameraEvent = {
   plate?: string | null
   signalState?: string | null
   vehicleClass?: string | null
+  movement?: Movement | 'UNKNOWN' | null
+  needsReview?: boolean
   snapshotUrl?: string | null
   violationId?: string | null
   createdAt: string
@@ -220,6 +267,10 @@ export type Violation = {
   fineMinAmount?: number | null
   fineMaxAmount?: number | null
   fineDefaultAmount?: number | null
+  // Loại xe dùng để tính mức phạt (theo đăng ký xe, chưa xác định xe thì theo AI nhận ra)
+  fineVehicleType?: string | null
+  detectedVehicleType?: string | null
+  movement?: Movement | 'UNKNOWN' | null
 }
 
 export type Invoice = {

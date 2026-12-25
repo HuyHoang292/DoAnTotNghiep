@@ -10,22 +10,25 @@ import {
   ViolationStatusBadge,
 } from '@/components/ui'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
-import { VIOLATION_TYPE_LABEL } from '@/lib/types'
+import { VEHICLE_TYPE_LABEL, VIOLATION_TYPE_LABEL } from '@/lib/types'
 import type { Vehicle, Violation, Invoice } from '@/lib/types'
 
 export const Route = createFileRoute('/citizen/violations/$id')({
   component: ViolationDetail,
 })
 
-// Mức phạt dự kiến theo loại vi phạm
-const FINE_MAP: Record<string, { amount: number; law: string; code: string }> = {
-  RED_LIGHT:       { amount: 4_000_000, law: 'Điều 6 Nghị định 100/2019/NĐ-CP',  code: 'ĐBT-01' },
-  WRONG_LANE:      { amount: 1_000_000, law: 'Điều 5 Nghị định 100/2019/NĐ-CP',  code: 'ĐBT-02' },
-  SPEEDING:        { amount: 3_000_000, law: 'Điều 7 Nghị định 100/2019/NĐ-CP',  code: 'ĐBT-03' },
-  ILLEGAL_PARKING: { amount: 800_000,  law: 'Điều 8 Nghị định 100/2019/NĐ-CP',  code: 'ĐBT-04' },
-  HELMET_LESS:     { amount: 300_000,  law: 'Điều 11 Nghị định 100/2019/NĐ-CP', code: 'ĐBT-05' },
-  WRONG_WAY:       { amount: 5_000_000, law: 'Điều 5 Nghị định 100/2019/NĐ-CP',  code: 'ĐBT-06' },
+// Mã lỗi hiển thị cho công dân; số tiền phạt lấy từ dữ liệu vi phạm (theo loại xe)
+const FINE_CODE: Record<string, string> = {
+  RED_LIGHT: 'ĐBT-01',
+  WRONG_LANE: 'ĐBT-02',
+  SPEEDING: 'ĐBT-03',
+  ILLEGAL_PARKING: 'ĐBT-04',
+  HELMET_LESS: 'ĐBT-05',
+  WRONG_WAY: 'ĐBT-06',
 }
+
+// Nghị định 168/2024/NĐ-CP: Điều 6 áp dụng cho ô tô, Điều 7 cho xe máy
+const FINE_ARTICLE: Record<string, string> = { CAR: 'Điều 6 ', TRUCK: 'Điều 6 ', BUS: 'Điều 6 ', MOTORBIKE: 'Điều 7 ' }
 
 function ViolationDetail() {
   const { id } = Route.useParams()
@@ -69,7 +72,7 @@ function ViolationDetail() {
 
   const vehicle = vehicles.find((v) => v.id === violation.vehicleId)
   const invoice = invoices.find((i) => i.violationId === violation.id)
-  const fine = FINE_MAP[violation.violationType]
+  const fineVehicleType = violation.fineVehicleType ?? ''
   const plate = vehicle?.licensePlate || violation.correctedPlateText || violation.detectedPlateText
 
   return (
@@ -138,18 +141,31 @@ function ViolationDetail() {
           </section>
 
           {/* Căn cứ xử phạt */}
-          {fine && (
+          {violation.fineDefaultAmount != null && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="mb-2 font-semibold text-slate-900">Căn cứ xử phạt</h2>
-              <p className="text-sm text-slate-500">{fine.law}</p>
+              <p className="text-sm text-slate-500">{FINE_ARTICLE[fineVehicleType] ?? ''}Nghị định 168/2024/NĐ-CP</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <span>
-                  Mã lỗi: <span className="font-medium text-slate-800">{fine.code}</span>
+                  Mã lỗi: <span className="font-medium text-slate-800">{FINE_CODE[violation.violationType] ?? '—'}</span>
                 </span>
+                {VEHICLE_TYPE_LABEL[fineVehicleType] && (
+                  <span>
+                    Loại xe: <span className="font-medium text-slate-800">{VEHICLE_TYPE_LABEL[fineVehicleType]}</span>
+                  </span>
+                )}
                 <span>
                   Mức phạt dự kiến:{' '}
-                  <span className="font-semibold text-red-600">{formatCurrency(fine.amount)}</span>
+                  <span className="font-semibold text-red-600">{formatCurrency(violation.fineDefaultAmount)}</span>
                 </span>
+                {violation.fineMinAmount != null && violation.fineMaxAmount != null && (
+                  <span>
+                    Khung phạt:{' '}
+                    <span className="font-medium text-slate-800">
+                      {formatCurrency(violation.fineMinAmount)} – {formatCurrency(violation.fineMaxAmount)}
+                    </span>
+                  </span>
+                )}
               </div>
             </section>
           )}

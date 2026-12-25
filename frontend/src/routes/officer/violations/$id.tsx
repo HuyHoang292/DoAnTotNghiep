@@ -15,6 +15,8 @@ import {
   VIOLATION_TYPE_LABEL,
   VIOLATION_STATUS_LABEL,
   VIOLATION_SOURCE_LABEL,
+  MOVEMENT_LABEL,
+  VEHICLE_TYPE_LABEL,
   type ViolationSource,
 } from '@/lib/types'
 import {
@@ -299,8 +301,13 @@ function ViolationDetailPage() {
               <Row label="Camera" value={violation.cameraCode || '—'} />
               <Row label="Địa điểm" value={violation.cameraLocation || '—'} />
               <Row label="Tuyến đường" value={violation.roadSegment || '—'} />
+              {violation.movement && <Row label="Hướng đi (AI)" value={MOVEMENT_LABEL[violation.movement]} />}
               {violation.fineTitle && (
                 <>
+                  <Row
+                    label="Tính phạt theo"
+                    value={violation.fineVehicleType ? VEHICLE_TYPE_LABEL[violation.fineVehicleType] ?? violation.fineVehicleType : 'Mức chung'}
+                  />
                   <Row label="Mức phạt" value={violation.fineDefaultAmount ? formatCurrency(violation.fineDefaultAmount) : '—'} />
                   <Row label="Khoảng phạt" value={
                     violation.fineMinAmount && violation.fineMaxAmount

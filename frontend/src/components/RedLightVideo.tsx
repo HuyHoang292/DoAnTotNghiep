@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { NormalizedBox, SimulatedSignalConfig, StopLine } from '@/lib/types'
+import { MOVEMENT_LABEL, type Movement, type NormalizedBox, type SimulatedSignalConfig, type StopLine } from '@/lib/types'
+
+// Vùng lối ra vẽ trên video: xanh khi hướng đó được phép đi lúc đèn đỏ, xám khi không
+export type ExitZoneOverlay = { movement: Movement; points: [number, number][]; allowed: boolean }
 
 type SignalState = 'GREEN' | 'YELLOW' | 'RED'
 
@@ -29,6 +32,9 @@ export function RedLightVideo({
   stopLine,
   signalConfig,
   roi,
+  arrowRoi,
+  zones,
+  draftPolygon,
   draftPoint,
   drawing,
   onPick,
@@ -37,6 +43,9 @@ export function RedLightVideo({
   stopLine?: StopLine | null
   signalConfig?: SimulatedSignalConfig | null
   roi?: NormalizedBox | null
+  arrowRoi?: NormalizedBox | null
+  zones?: ExitZoneOverlay[]
+  draftPolygon?: [number, number][] | null
   draftPoint?: { x: number; y: number } | null
   drawing?: boolean
   onPick?: (x: number, y: number) => void
@@ -115,6 +124,68 @@ export function RedLightVideo({
               height={(roi.y2 - roi.y1) * size.h}
               fill="none"
               stroke="#38bdf8"
+              strokeWidth={size.h * 0.004}
+            />
+          )}
+          {zones?.map((zone) => {
+            const color = zone.allowed ? '#34d399' : '#cbd5e1'
+            const xs = zone.points.map(([x]) => x)
+            const labelX = ((Math.min(...xs) + Math.max(...xs)) / 2) * size.w
+            const labelY = Math.min(...zone.points.map(([, y]) => y)) * size.h + size.h * 0.045
+            return (
+              <g key={zone.movement}>
+                <polygon
+                  points={zone.points.map(([x, y]) => `${x * size.w},${y * size.h}`).join(' ')}
+                  fill={zone.allowed ? 'rgba(52,211,153,0.18)' : 'rgba(203,213,225,0.15)'}
+                  stroke={color}
+                  strokeWidth={size.h * 0.004}
+                />
+                {/* Viền tối quanh chữ để đọc được cả khi nằm trên vạch kẻ đường màu trắng */}
+                <text
+                  x={labelX}
+                  y={labelY}
+                  textAnchor="middle"
+                  fill={zone.allowed ? '#6ee7b7' : '#ffffff'}
+                  stroke="#0f172a"
+                  strokeWidth={size.h * 0.01}
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                  fontSize={size.h * 0.036}
+                  fontWeight={700}
+                >
+                  {MOVEMENT_LABEL[zone.movement]}
+                  {zone.allowed && (
+                    <tspan x={labelX} dy={size.h * 0.038} fontSize={size.h * 0.028}>
+                      được đi khi đỏ
+                    </tspan>
+                  )}
+                </text>
+              </g>
+            )
+          })}
+          {draftPolygon && draftPolygon.length > 0 && (
+            <>
+              <polyline
+                points={draftPolygon.map(([x, y]) => `${x * size.w},${y * size.h}`).join(' ')}
+                fill="rgba(56,189,248,0.15)"
+                stroke="#38bdf8"
+                strokeDasharray={`${size.h * 0.01}`}
+                strokeWidth={size.h * 0.004}
+              />
+              {draftPolygon.map(([x, y], i) => (
+                <circle key={i} cx={x * size.w} cy={y * size.h} r={size.h * 0.008} fill="#38bdf8" />
+              ))}
+            </>
+          )}
+          {arrowRoi && (
+            <rect
+              x={arrowRoi.x1 * size.w}
+              y={arrowRoi.y1 * size.h}
+              width={(arrowRoi.x2 - arrowRoi.x1) * size.w}
+              height={(arrowRoi.y2 - arrowRoi.y1) * size.h}
+              fill="none"
+              stroke="#34d399"
+              strokeDasharray={`${size.h * 0.008}`}
               strokeWidth={size.h * 0.004}
             />
           )}

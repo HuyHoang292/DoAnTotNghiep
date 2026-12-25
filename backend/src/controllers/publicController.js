@@ -1,4 +1,5 @@
 const db = require('../db/knex');
+const { joinFine, FINE_AMOUNT_COLUMNS } = require('../db/fineRates');
 const { mapInvoice } = require('../utils/mappers');
 const { normalizePlate } = require('./violation/helpers');
 
@@ -43,7 +44,7 @@ exports.lookupViolations = async (req, res) => {
     const rows = await db('violations as v')
       .leftJoin('vehicles as veh', 'veh.id', 'v.vehicle_id')
       .leftJoin('cameras as c', 'c.id', 'v.camera_id')
-      .leftJoin('fines as f', 'f.violation_type', 'v.violation_type')
+      .modify(joinFine)
       .leftJoin('invoices as i', 'i.violation_id', 'v.id')
       .whereNotIn('v.status', ['AI_PENDING', 'REJECTED'])
       .where(function () {
@@ -65,7 +66,7 @@ exports.lookupViolations = async (req, res) => {
         'c.location_name',
         'c.road_segment',
         'f.title as fine_title',
-        'f.default_amount',
+        ...FINE_AMOUNT_COLUMNS,
         'i.id as invoice_id',
         'i.violation_id',
         'i.invoice_code',

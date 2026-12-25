@@ -1,4 +1,5 @@
 const db = require('../../db/knex');
+const { joinFine, FINE_AMOUNT_COLUMNS } = require('../../db/fineRates');
 const { mapVehicle, mapOwner, mapViolation, mapInvoice } = require('../../utils/mappers');
 const { normalizePlate, recognizePlateFromImage } = require('../../services/plateRecognition');
 const { uploadImage, isDataUrlImage } = require('../../services/imageStorage');
@@ -28,16 +29,14 @@ async function lookupByPlate(plateInput) {
   const violationRows = await db('violations as v')
     .leftJoin('vehicles as veh', 'veh.id', 'v.vehicle_id')
     .leftJoin('cameras as c', 'c.id', 'v.camera_id')
-    .leftJoin('fines as f', 'f.violation_type', 'v.violation_type')
+    .modify(joinFine)
     .select(
       'v.*',
       'veh.license_plate',
       'c.location_name',
       'f.title as fine_title',
       'f.description as fine_description',
-      'f.min_amount',
-      'f.max_amount',
-      'f.default_amount'
+      ...FINE_AMOUNT_COLUMNS
     )
     .modify((query) => {
       query.where(function () {

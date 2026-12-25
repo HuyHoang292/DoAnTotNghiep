@@ -7,6 +7,7 @@ import type {
   MonitoringStatus,
   SignalConfig,
   StopLine,
+  TurnConfig,
   Invoice,
   InvoicePaymentStatus,
   VietQrInfo,
@@ -530,10 +531,15 @@ export async function updateCameraVideoRequest(id: string, videoUrl: string) {
   })
 }
 
-export async function updateCameraRedLightConfigRequest(id: string, stopLine: StopLine, signalConfig: SignalConfig) {
+export async function updateCameraRedLightConfigRequest(
+  id: string,
+  stopLine: StopLine,
+  signalConfig: SignalConfig,
+  turnConfig: TurnConfig | null,
+) {
   return apiFetch<{ camera: Camera }>(`/api/officer/cameras/${id}/red-light-config`, {
     method: 'PATCH',
-    body: JSON.stringify({ stopLine, signalConfig }),
+    body: JSON.stringify({ stopLine, signalConfig, turnConfig }),
   })
 }
 

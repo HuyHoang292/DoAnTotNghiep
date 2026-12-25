@@ -7,6 +7,8 @@
  * Tự động duyệt: AI đọc biển với độ tin cậy OCR >= AUTO_VERIFY_MIN_CONFIDENCE (mặc định 70%) và biển khớp
  * một phương tiện đã đăng ký thì hệ thống xác minh luôn (OFFICER_VERIFIED, verified_by = null), báo cho chủ xe
  * và ghi nhật ký AUTO_VERIFY_VIOLATION. Trường hợp còn lại vẫn vào hàng đợi cho cán bộ duyệt.
+ * Không tự duyệt khi: loại xe AI thấy khác loại xe đã đăng ký (ô tô / xe máy, gần như chắc là đọc nhầm biển),
+ * hoặc AI chưa xác định được hướng đi của xe trong khi lúc đó có hướng được phép đi (vd: có biển được rẽ phải).
  */
 
 const crypto = require('crypto');
@@ -15,6 +17,7 @@ const db = require('../db/knex');
 const { pickPlateText, normalizePlate } = require('./plateRecognition');
 const { uploadImage } = require('./imageStorage');
 const { createViolationNotification, sendViolationEmail } = require('./notifications');
+const { AI_CLASS_TO_VEHICLE_TYPE, VEHICLE_GROUP } = require('../db/fineRates');
 
 const AI_SERVICE_URL = (process.env.AI_SERVICE_URL || 'http://localhost:8000')
   .replace(/\/$/, '')
@@ -153,9 +156,24 @@ async function backfillPlate(eventRow, plate, confidence) {
       updated_at: now,
     });
     await trx('camera_events').where('id', eventRow.id).update({ detected_plate_text: plate, ocr_confidence: confidence });
-    return autoVerify(trx, { violationId: violation.id, cameraId: violation.camera_id, plate, confidence, vehicle });
+    return autoVerify(trx, {
+      violationId: violation.id, cameraId: violation.camera_id, plate, confidence, vehicle,
+      detectedType: violation.detected_vehicle_type, evidenceOk: !eventRow.needs_review,
+    });
   });
   if (email) sendViolationEmail(email);
+}
+
+// Lần trước chưa rõ hướng đi mà lần này AI xác định được: bổ sung cho vi phạm còn chờ duyệt.
+// Không tự duyệt ở bước này, cán bộ vẫn là người xác minh
+async function backfillMovement(eventRow, movement) {
+  if (eventRow.movement !== 'UNKNOWN' || !movement || movement === 'UNKNOWN' || !eventRow.promoted_violation_id) return;
+  await db.transaction(async (trx) => {
+    const changed = await trx('violations')
+      .where({ id: eventRow.promoted_violation_id, status: 'AI_PENDING', movement: 'UNKNOWN' })
+      .update({ movement, updated_at: new Date() });
+    if (changed) await trx('camera_events').where('id', eventRow.id).update({ movement, needs_review: false });
+  });
 }
 
 // Khung đỏ AI vẽ quanh xe vi phạm trên ảnh bằng chứng, đổi sang tỉ lệ 0..1 của khung hình
@@ -189,8 +207,12 @@ function isConfident(plate, confidence) {
  * Tự duyệt vi phạm AI_PENDING khi biển số đọc chắc chắn và khớp phương tiện đã đăng ký.
  * Chạy trong giao dịch tạo/cập nhật vi phạm; trả về dữ liệu email (gửi sau khi commit) hoặc null nếu không tự duyệt.
  */
-async function autoVerify(trx, { violationId, cameraId, plate, confidence, vehicle }) {
-  if (!vehicle || !isConfident(plate, confidence)) return null;
+async function autoVerify(trx, { violationId, cameraId, plate, confidence, vehicle, detectedType, evidenceOk }) {
+  if (!vehicle || !isConfident(plate, confidence) || !evidenceOk) return null;
+  // AI thấy xe máy mà biển khớp ô tô (hoặc ngược lại) thì để cán bộ kiểm tra
+  const detectedGroup = VEHICLE_GROUP[detectedType];
+  const registeredGroup = VEHICLE_GROUP[vehicle.vehicle_type];
+  if (detectedGroup && registeredGroup && detectedGroup !== registeredGroup) return null;
 
   const since = new Date(Date.now() - AUTO_VERIFY_REPEAT_SECONDS * 1000);
   const recent = await trx('violations')
@@ -237,6 +259,7 @@ async function saveEvent(camera, event) {
   if (duplicate) {
     await backfillCloseup(duplicate, closeup);
     await backfillPlate(duplicate, plate, confidence);
+    await backfillMovement(duplicate, event.movement);
     return;
   }
 
@@ -249,6 +272,10 @@ async function saveEvent(camera, event) {
 
   const vehicle = plate === UNREAD_PLATE ? null : await findVehicle(plate);
   const plateBox = toPlateBox(event.bbox, event.frame_size);
+  // Loại xe AI nhận ra: dùng để tính mức phạt khi chưa xác định được xe và để đối chiếu với đăng ký xe
+  const detectedType = AI_CLASS_TO_VEHICLE_TYPE[event.vehicle_class] || null;
+  const movement = event.movement || null;
+  const needsReview = Boolean(event.needs_review);
 
   const now = new Date();
   const email = await db.transaction(async (trx) => {
@@ -259,6 +286,8 @@ async function saveEvent(camera, event) {
       detected_plate_text: plate,
       ocr_confidence: confidence,
       violation_type: 'RED_LIGHT',
+      detected_vehicle_type: detectedType,
+      movement,
       evidence_image_url: snapshotUrl,
       plate_image_url: plateImageUrl,
       plate_box: plateBox ? JSON.stringify(plateBox) : null,
@@ -282,11 +311,15 @@ async function saveEvent(camera, event) {
       promoted_violation_id: violationId,
       signal_state: event.signal_state,
       vehicle_class: event.vehicle_class,
+      movement,
+      needs_review: needsReview,
       track_id: event.track_id,
       source_video_url: camera.video_url,
       created_at: now,
     });
-    return autoVerify(trx, { violationId, cameraId: camera.id, plate, confidence, vehicle });
+    return autoVerify(trx, {
+      violationId, cameraId: camera.id, plate, confidence, vehicle, detectedType, evidenceOk: !needsReview,
+    });
   });
   if (email) sendViolationEmail(email);
 }
@@ -295,7 +328,12 @@ async function startMonitoring(camera) {
   try {
     await axios.post(
       `${AI_SERVICE_URL}/api/ai/monitors/${camera.id}`,
-      { video_url: camera.video_url, stop_line: parseJson(camera.stop_line), signal: parseJson(camera.signal_config) },
+      {
+        video_url: camera.video_url,
+        stop_line: parseJson(camera.stop_line),
+        signal: parseJson(camera.signal_config),
+        turns: parseJson(camera.turn_config) ?? null,
+      },
       { timeout: 30000 },
     );
   } catch (error) {

@@ -84,6 +84,8 @@ class MonitorPayload(BaseModel):
     video_url: str
     stop_line: StopLinePayload
     signal: dict
+    # Vùng lối ra theo hướng đi và nguồn cho phép (biển báo / đèn mũi tên), xem red_light.build_turn_rules
+    turns: dict | None = None
 
 
 def _get_monitor(camera_id):
@@ -102,7 +104,7 @@ def start_monitor(camera_id: str, payload: MonitorPayload):
 
     if camera_id in monitors:
         monitors[camera_id].stop()
-    monitor = CameraMonitor(camera_id, payload.video_url, payload.stop_line.model_dump(), payload.signal)
+    monitor = CameraMonitor(camera_id, payload.video_url, payload.stop_line.model_dump(), payload.signal, payload.turns)
     monitors[camera_id] = monitor
     monitor.start()
     return {"success": True, **monitor.info()}

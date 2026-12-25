@@ -1,4 +1,5 @@
 const db = require('../../db/knex');
+const { joinFine, FINE_AMOUNT_COLUMNS } = require('../../db/fineRates');
 const { mapVehicle, mapViolation, mapInvoice } = require('../../utils/mappers');
 
 exports.getDashboard = async (req, res) => {
@@ -20,7 +21,7 @@ exports.getDashboard = async (req, res) => {
     const violations = await db('violations as v')
       .leftJoin('vehicles as veh', 'veh.id', 'v.vehicle_id')
       .leftJoin('cameras as c', 'c.id', 'v.camera_id')
-      .leftJoin('fines as f', 'f.violation_type', 'v.violation_type')
+      .modify(joinFine)
       .where('veh.owner_id', ownerId)
       // Vi phạm do AI phát hiện chỉ hiện với công dân sau khi cán bộ duyệt; vi phạm bị từ chối không hiển thị
       .whereNotIn('v.status', ['AI_PENDING', 'REJECTED'])
@@ -30,9 +31,7 @@ exports.getDashboard = async (req, res) => {
         'c.location_name',
         'f.title as fine_title',
         'f.description as fine_description',
-        'f.min_amount',
-        'f.max_amount',
-        'f.default_amount',
+        ...FINE_AMOUNT_COLUMNS,
       )
       .orderBy('v.detected_at', 'desc');
 

@@ -1,9 +1,10 @@
 /**
- * Dữ liệu mẫu cho môi trường dev / demo (gộp từ seed_demo_report.js).
+ * Dữ liệu mẫu cho môi trường dev / demo.
  * ⚠️ Chạy seed sẽ XOÁ toàn bộ dữ liệu hiện có trong các bảng bên dưới.
  *
- * - 1 quản trị viên, 3 cán bộ, 6 công dân (user-citizen-001..003 dùng email thật để nhận thư).
- * - 4 camera, 6 phương tiện, 6 giấy phép lái xe, 20 vi phạm, 10 biên lai,
+ * - 1 quản trị viên, 3 cán bộ, 25 công dân (user-citizen-001..003 dùng email thật để nhận thư).
+ * - Mức phạt theo loại xe (ô tô / xe máy) cho từng lỗi.
+ * - 4 camera, 25 phương tiện, 6 giấy phép lái xe, 18 vi phạm, 10 biên lai,
  *   thông báo, lịch sử đăng nhập và nhật ký thao tác.
  * - Kỳ thống kê "7 ngày" nằm trong 24/11/2026 – 30/11/2026 (giờ Việt Nam).
  * - Mật khẩu mặc định của mọi tài khoản: 123456
@@ -26,12 +27,42 @@ const FINES = [
   ['WRONG_LANE', 'Đi sai làn đường', 'Điều khiển phương tiện không đúng phần đường, làn đường quy định', 800000, 1200000, 1000000],
   ['SPEEDING', 'Chạy quá tốc độ', 'Điều khiển phương tiện chạy quá tốc độ quy định', 2000000, 4000000, 3000000],
   ['ILLEGAL_PARKING', 'Đỗ xe trái quy định', 'Dừng, đỗ xe không đúng nơi quy định', 400000, 1000000, 800000],
-  ['HELMET_LESS', 'Không đội mũ bảo hiểm', 'Người điều khiển, người ngồi trên xe mô tô không đội mũ bảo hiểm', 200000, 400000, 300000],
+  ['HELMET_LESS', 'Không đội mũ bảo hiểm', 'Người điều khiển, người ngồi trên xe mô tô không đội mũ bảo hiểm', 400000, 600000, 500000],
   ['WRONG_WAY', 'Đi ngược chiều', 'Điều khiển phương tiện đi ngược chiều của đường một chiều', 4000000, 6000000, 5000000],
 ].map(([violation_type, title, description, min_amount, max_amount, default_amount]) => ({
   violation_type, title, description, min_amount, max_amount, default_amount,
 }));
-const FINE_OF = Object.fromEntries(FINES.map((f) => [f.violation_type, f.default_amount]));
+
+// Mức phạt riêng theo loại phương tiện (NĐ 168/2024/NĐ-CP); mức mặc định = mức trung bình của khung.
+// Ô tô theo Điều 6 (xe con, xe tải, xe khách cùng một khung), xe máy theo Điều 7.
+// Loại xe không có ở đây (OTHER, chưa xác định) thì dùng mức chung trong FINES.
+const FINE_BASIS = 'Nghị định 168/2024/NĐ-CP';
+const CAR_TYPES = ['CAR', 'TRUCK', 'BUS'];
+const MOTO_TYPES = ['MOTORBIKE'];
+const FINE_RATES = [
+  ['RED_LIGHT', CAR_TYPES, 18000000, 20000000],
+  ['RED_LIGHT', MOTO_TYPES, 4000000, 6000000],
+  ['WRONG_WAY', CAR_TYPES, 18000000, 20000000],
+  ['WRONG_WAY', MOTO_TYPES, 4000000, 6000000],
+  ['WRONG_LANE', CAR_TYPES, 4000000, 6000000],
+  ['WRONG_LANE', MOTO_TYPES, 600000, 800000],
+  // Luật chia theo số km/h vượt quá; hệ thống không lưu tốc độ nên lấy bậc vượt 10–20 km/h
+  ['SPEEDING', CAR_TYPES, 4000000, 6000000],
+  ['SPEEDING', MOTO_TYPES, 800000, 1000000],
+  // Luật chia theo vị trí dừng, đỗ; lấy bậc đỗ xe sai quy định thường gặp trong đô thị
+  ['ILLEGAL_PARKING', CAR_TYPES, 800000, 1000000],
+  ['ILLEGAL_PARKING', MOTO_TYPES, 400000, 600000],
+  // Chỉ áp dụng cho xe máy
+  ['HELMET_LESS', MOTO_TYPES, 400000, 600000],
+].flatMap(([violation_type, vehicleTypes, min_amount, max_amount]) => vehicleTypes.map((vehicle_type) => ({
+  violation_type, vehicle_type, min_amount, max_amount, default_amount: (min_amount + max_amount) / 2, legal_basis: FINE_BASIS,
+})));
+
+// Mức phạt mặc định của một lỗi theo loại xe vi phạm
+function fineOf(type, vehicleType) {
+  const rate = FINE_RATES.find((r) => r.violation_type === type && r.vehicle_type === vehicleType);
+  return (rate ?? FINES.find((f) => f.violation_type === type)).default_amount;
+}
 
 const ADMIN = 'user-admin-001';
 const OFF1 = 'user-officer-001';
@@ -72,15 +103,29 @@ const USERS = [
 ];
 
 const CAMERAS = [
-  { id: 'cam-001', camera_code: 'CAM_HANGXANH_01', location_name: 'Ngã tư Hàng Xanh - Điện Biên Phủ', latitude: 10.801823, longitude: 106.711412, road_segment: 'Quận Bình Thạnh, TP.HCM', status: 'ONLINE',
+  { id: 'cam-001', camera_code: 'CAM_DIENBIENPHU_01', location_name: 'Điện Biên Phủ', latitude: 16.066042, longitude: 108.192119, road_segment: 'Quận Thanh Khê, Đà Nẵng', status: 'ONLINE',
     video_url: 'https://res.cloudinary.com/swmrzf85/video/upload/v1793343082/Traffic.mp4',
     stop_line: { x1: 0, y1: 0.833, x2: 0.81, y2: 0.833, travelSide: -1 },
-    signal_config: { mode: 'VISION', roi: { x1: 0.972, y1: 0.262, x2: 1, y2: 0.378 } } },
-  { id: 'cam-002', camera_code: 'CAM_NGUYENTHAIHOC_01', location_name: 'Ngã tư Nguyễn Thái Học - Lê Duẩn', latitude: 21.028511, longitude: 105.842341, road_segment: 'Quận Ba Đình, Hà Nội', status: 'ONLINE',
+    signal_config: { mode: 'VISION', roi: { x1: 0.972, y1: 0.262, x2: 1, y2: 0.378 } },
+    // Hướng đi khi đèn đỏ, khoanh theo quỹ đạo xe thật trong video: rẽ phải vào đường nhánh góc trên bên phải
+    // (được rẽ khi đèn mũi tên xanh sáng), đi thẳng lên cuối đường, rẽ trái vào phần đường bên trái vạch chéo.
+    // Chỗ rẽ cách vạch dừng xa nên xe cần 6–8 giây mới tới, chờ tối đa 10 giây.
+    turn_config: {
+      exitZones: {
+        RIGHT: [[0.6805, 0.1486], [0.8122, 0.1161], [0.7878, 0.0641], [0.6463, 0.0641]],
+        STRAIGHT: [[0.6528, 0.0597], [0.4317, 0.0684], [0.4626, 0.0034], [0.6252, 0.0055]],
+        LEFT: [[0.0821, 0.6234], [0.4561, 0.0207], [0.0122, 0.0185], [0.0203, 0.6104]],
+      },
+      permissions: [
+        { movement: 'RIGHT', source: 'ARROW_LIGHT', vehicleClasses: [], roi: { x1: 0.9683, y1: 0.4066, x2: 0.9976, y2: 0.4478 } },
+      ],
+      judgeSeconds: 10,
+    } },
+  { id: 'cam-002', camera_code: 'CAM_TRUONGCHINH_01', location_name: 'Trường Chinh', latitude: 16.036960, longitude: 108.187038, road_segment: 'Quận An Khê, Đà Nẵng', status: 'ONLINE',
     video_url: 'https://res.cloudinary.com/swmrzf85/video/upload/v1793343080/Traffic1.mp4',
     stop_line: { x1: 0.12, y1: 0.593, x2: 0.778, y2: 0.593, travelSide: -1 },
     signal_config: { mode: 'VISION', roi: { x1: 0.962, y1: 0.012, x2: 0.992, y2: 0.128 } } },
-  { id: 'cam-003', camera_code: 'CAM_NGABAHUE_01', location_name: 'Ngã ba Huế - Điện Biên Phủ', latitude: 16.06587, longitude: 108.18521, road_segment: 'Quận Thanh Khê, Đà Nẵng', status: 'MAINTENANCE' },
+  { id: 'cam-003', camera_code: 'CAM_NGUYENHUUTHO_01', location_name: 'Nguyễn Hữu Thọ', latitude: 16.036945, longitude: 108.209880, road_segment: 'Quận Cẩm Lệ, Đà Nẵng', status: 'MAINTENANCE' },
   { id: 'cam-officer-manual', camera_code: 'OFFICER_MANUAL', location_name: 'Ghi nhận trực tiếp bởi cán bộ', road_segment: 'Hiện trường', status: 'ONLINE' },
 ];
 
@@ -151,6 +196,7 @@ const LICENSES = [
 ];
 
 const PLATE = Object.fromEntries(VEHICLES.map((v) => [v.id, v.license_plate]));
+const VEHICLE_TYPE = Object.fromEntries(VEHICLES.map((v) => [v.id, v.vehicle_type]));
 const EVIDENCE = { 'vehicle-001': IMG.bike07682, 'vehicle-002': IMG.bikeSh, 'vehicle-003': IMG.mazda, 'vehicle-004': IMG.kia };
 const PLATE_IMG = { 'vehicle-001': IMG.bike07682Plate, 'vehicle-002': IMG.bikeShPlate };
 
@@ -229,16 +275,18 @@ for (const [user_id, at, reason] of FAILS) LOGINS.push({ user_id, status: 'FAILE
 async function seedAll(db) {
   const dbName = db.client.config.connection.database;
   await db.raw('SET FOREIGN_KEY_CHECKS = 0');
-  for (const t of ['login_history', 'audit_logs', 'notifications', 'payment_reports', 'invoices', 'camera_events', 'violations', 'cameras', 'fines', 'vehicle_verification_history', 'vehicles', 'driver_licenses', 'users']) {
+  for (const t of ['bank_transactions', 'password_resets', 'login_history', 'audit_logs', 'notifications', 'payment_reports', 'invoices', 'camera_events', 'violations', 'cameras', 'fine_rates', 'fines', 'vehicle_verification_history', 'vehicles', 'driver_licenses', 'users']) {
     await db(t).truncate();
   }
   await db.raw('SET FOREIGN_KEY_CHECKS = 1');
 
   await db('fines').insert(FINES);
+  await db('fine_rates').insert(FINE_RATES);
   await db('cameras').insert(CAMERAS.map((c) => ({
     ...c,
     stop_line: c.stop_line ? JSON.stringify(c.stop_line) : null,
     signal_config: c.signal_config ? JSON.stringify(c.signal_config) : null,
+    turn_config: c.turn_config ? JSON.stringify(c.turn_config) : null,
     created_at: '2026-06-01 08:00:00',
   })));
 
@@ -269,6 +317,8 @@ async function seedAll(db) {
       corrected_plate_text: v.status === 'REJECTED' || v.status === 'AI_PENDING' ? null : plate,
       ocr_confidence: v.conf,
       violation_type: v.type ?? 'RED_LIGHT',
+      // Vi phạm AI phát hiện có loại xe do AI nhận ra trên camera
+      detected_vehicle_type: (v.source ?? 'AI') === 'AI' ? VEHICLE_TYPE[v.veh] ?? null : null,
       evidence_image_url: v.img ?? EVIDENCE[v.veh] ?? null,
       plate_image_url: PLATE_IMG[v.veh] ?? null,
       detected_at: v.at,
@@ -288,7 +338,7 @@ async function seedAll(db) {
     id: `invoice-${String(i + 1).padStart(3, '0')}`,
     violation_id: v.id,
     invoice_code: `BL-2611-${String(i + 1).padStart(3, '0')}`,
-    amount: FINE_OF[v.type ?? 'RED_LIGHT'],
+    amount: fineOf(v.type ?? 'RED_LIGHT', VEHICLE_TYPE[v.veh]),
     issue_date: v.issue,
     due_date: addDays(v.issue, 15),
     status: v.inv,

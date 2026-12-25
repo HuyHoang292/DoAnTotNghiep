@@ -1,4 +1,5 @@
 const db = require('../../db/knex');
+const { joinFine, FINE_AMOUNT_COLUMNS } = require('../../db/fineRates');
 const crypto = require('crypto');
 const { mapViolation } = require('../../utils/mappers');
 const { uploadImage, isDataUrlImage, isStoredImageUrl } = require('../../services/imageStorage');
@@ -59,7 +60,7 @@ exports.getViolationDetail = async (req, res) => {
       .leftJoin('vehicles as veh', 'veh.id', 'v.vehicle_id')
       .leftJoin('cameras as c', 'c.id', 'v.camera_id')
       .leftJoin('users as u', 'u.id', 'veh.owner_id')
-      .leftJoin('fines as f', 'f.violation_type', 'v.violation_type')
+      .modify(joinFine)
       .leftJoin('users as verifier', 'verifier.id', 'v.verified_by')
       .where('v.id', id)
       .select(
@@ -100,9 +101,7 @@ exports.getViolationDetail = async (req, res) => {
         'u.address as owner_address',
         'f.title as fine_title',
         'f.description as fine_description',
-        'f.min_amount',
-        'f.max_amount',
-        'f.default_amount',
+        ...FINE_AMOUNT_COLUMNS,
         'verifier.full_name as verified_by_name',
         'verifier.badge_number as verified_by_badge'
       )

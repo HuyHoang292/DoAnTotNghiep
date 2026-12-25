@@ -1,4 +1,5 @@
 const db = require('../../db/knex');
+const { joinFine, FINE_AMOUNT_COLUMNS } = require('../../db/fineRates');
 
 function now() {
   return db.fn.now();
@@ -23,6 +24,8 @@ const VIOLATION_SELECT = [
   'v.rejection_reason',
   'v.verified_by',
   'v.verified_at',
+  'v.detected_vehicle_type',
+  'v.movement',
   'v.created_at',
   'v.updated_at',
   'veh.license_plate',
@@ -38,17 +41,14 @@ const VIOLATION_SELECT = [
   'u.phone as owner_phone',
   'f.title as fine_title',
   'f.description as fine_description',
-  'f.min_amount',
-  'f.max_amount',
-  'f.default_amount',
+  ...FINE_AMOUNT_COLUMNS,
 ];
 
 function violationsBaseQuery() {
-  return db('violations as v')
+  return joinFine(db('violations as v')
     .leftJoin('vehicles as veh', 'veh.id', 'v.vehicle_id')
     .leftJoin('cameras as c', 'c.id', 'v.camera_id')
-    .leftJoin('users as u', 'u.id', 'veh.owner_id')
-    .leftJoin('fines as f', 'f.violation_type', 'v.violation_type');
+    .leftJoin('users as u', 'u.id', 'veh.owner_id'));
 }
 
 function applyViolationFilters(query, { status, violationType, cameraId, plate, startDate, endDate, source }) {
