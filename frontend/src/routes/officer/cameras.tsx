@@ -29,14 +29,20 @@ import {
 } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import {
+  AI_VEHICLE_CLASS_LABEL,
   CAMERA_STATUS_LABEL,
+  MOVEMENT_LABEL,
+  type AiVehicleClass,
   type Camera,
   type CameraEvent,
   type CameraStatus,
   type MonitoringStatus,
+  type Movement,
   type NormalizedBox,
   type SimulatedSignalConfig,
   type StopLine,
+  type TurnConfig,
+  type TurnPermission,
   type Violation,
 } from '@/lib/types'
 import { EmptyState, Modal, PageHeader, StatCard } from '@/components/ui'
@@ -463,8 +469,10 @@ function MonitoringPanel({ camera }: { camera: Camera }) {
                 <div className="px-2 py-1.5 text-xs">
                   <p className="truncate font-mono font-semibold text-slate-900">{event.plate || 'Chưa đọc được biển'}</p>
                   <p className="text-slate-500">
-                    {event.signalState === 'YELLOW' ? 'Đèn vàng' : 'Đèn đỏ'} · {formatDateTime(event.createdAt)}
+                    {event.signalState === 'YELLOW' ? 'Đèn vàng' : 'Đèn đỏ'}
+                    {event.movement && ` · ${MOVEMENT_LABEL[event.movement]}`} · {formatDateTime(event.createdAt)}
                   </p>
+                  {event.needsReview && <p className="font-medium text-amber-600">Cần cán bộ xem lại hướng đi</p>}
                 </div>
               </li>
             ))}
@@ -484,7 +492,14 @@ const SIGNAL_FIELDS: { key: 'green' | 'yellow' | 'red' | 'offset'; label: string
   { key: 'offset', label: 'Lệch pha (giây)' },
 ]
 
-type DrawTarget = 'line' | 'roi'
+const MOVEMENTS: Movement[] = ['RIGHT', 'STRAIGHT', 'LEFT']
+const VEHICLE_CLASSES = Object.keys(AI_VEHICLE_CLASS_LABEL) as AiVehicleClass[]
+
+type RightTurnSource = 'NONE' | TurnPermission['source']
+type DrawTarget = 'line' | 'roi' | 'arrow' | `zone-${Movement}`
+type ExitZones = TurnConfig['exitZones']
+
+const round4 = (v: number) => Math.round(v * 1e4) / 1e4
 
 function RedLightConfigModal({
   camera,
@@ -500,28 +515,65 @@ function RedLightConfigModal({
   const [mode, setMode] = useState<'VISION' | 'SIMULATED'>(saved?.mode === 'VISION' ? 'VISION' : 'SIMULATED')
   const [roi, setRoi] = useState<NormalizedBox | null>(saved?.mode === 'VISION' ? saved.roi : null)
   const [signal, setSignal] = useState<SimulatedSignalConfig>(saved && saved.mode !== 'VISION' ? saved : DEFAULT_SIGNAL)
+  // Hướng đi khi đèn đỏ: vùng lối ra từng hướng + nguồn cho phép rẽ phải (biển báo hoặc đèn mũi tên)
+  const savedTurns = camera.turnConfig
+  const savedRight = savedTurns?.permissions.find((p) => p.movement === 'RIGHT')
+  // Giữ nguyên nguồn cho phép của các hướng khác (form này chỉ chỉnh rẽ phải)
+  const otherPermissions = savedTurns?.permissions.filter((p) => p.movement !== 'RIGHT') ?? []
+  const [zones, setZones] = useState<ExitZones>(savedTurns?.exitZones ?? {})
+  const [rightSource, setRightSource] = useState<RightTurnSource>(savedRight?.source ?? 'NONE')
+  const [rightClasses, setRightClasses] = useState<AiVehicleClass[]>(savedRight?.vehicleClasses ?? [])
+  const [arrowRoi, setArrowRoi] = useState<NormalizedBox | null>(savedRight?.roi ?? null)
+  const [judgeSeconds, setJudgeSeconds] = useState(savedTurns?.judgeSeconds ?? 4)
+  const [draftPolygon, setDraftPolygon] = useState<[number, number][]>([])
   const [drawing, setDrawing] = useState<DrawTarget | null>(null)
   const [draftPoint, setDraftPoint] = useState<{ x: number; y: number } | null>(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
 
+  const drawingZone = drawing?.startsWith('zone-') ? (drawing.slice(5) as Movement) : null
+
   const startDrawing = (target: DrawTarget) => {
     setDrawing((current) => (current === target ? null : target))
     setDraftPoint(null)
+    setDraftPolygon([])
   }
 
+  const finishZone = () => {
+    if (!drawingZone || draftPolygon.length < 3) return
+    setZones((prev) => ({ ...prev, [drawingZone]: draftPolygon }))
+    setDraftPolygon([])
+    setDrawing(null)
+  }
+
+  const removeZone = (movement: Movement) =>
+    setZones((prev) => {
+      const next = { ...prev }
+      delete next[movement]
+      return next
+    })
+
+  const isAllowedOnRed = (movement: Movement) =>
+    (movement === 'RIGHT' && rightSource !== 'NONE') || otherPermissions.some((p) => p.movement === movement)
+
   const pickPoint = (x: number, y: number) => {
+    if (drawingZone) {
+      setDraftPolygon((prev) => [...prev, [round4(x), round4(y)]])
+      return
+    }
     if (!draftPoint) {
       setDraftPoint({ x, y })
       return
     }
-    if (drawing === 'roi') {
-      setRoi({
+    if (drawing === 'roi' || drawing === 'arrow') {
+      const box = {
         x1: Math.min(draftPoint.x, x),
         y1: Math.min(draftPoint.y, y),
         x2: Math.max(draftPoint.x, x),
         y2: Math.max(draftPoint.y, y),
-      })
+      }
+      if (drawing === 'roi') setRoi(box)
+      else setArrowRoi(box)
     } else {
       setStopLine({ x1: draftPoint.x, y1: draftPoint.y, x2: x, y2: y, travelSide: stopLine?.travelSide ?? 1 })
     }
@@ -538,11 +590,33 @@ function RedLightConfigModal({
       setFormError('Vui lòng khoanh vùng 3 bóng đèn trên video.')
       return
     }
+    const exitZones: ExitZones = Object.fromEntries(
+      Object.entries(zones).filter(([, points]) => points && points.length >= 3),
+    )
+    const permissions: TurnPermission[] = otherPermissions.filter((p) => exitZones[p.movement])
+    if (rightSource !== 'NONE') {
+      if (!exitZones.RIGHT) {
+        setFormError('Vui lòng khoanh vùng lối ra rẽ phải để AI biết xe có rẽ phải hay không.')
+        return
+      }
+      if (rightSource === 'ARROW_LIGHT' && !arrowRoi) {
+        setFormError('Vui lòng khoanh vùng đèn mũi tên rẽ phải trên video.')
+        return
+      }
+      permissions.push({
+        movement: 'RIGHT',
+        source: rightSource,
+        vehicleClasses: rightClasses,
+        ...(rightSource === 'ARROW_LIGHT' ? { roi: arrowRoi! } : {}),
+      })
+    }
+    const turnConfig: TurnConfig | null = Object.keys(exitZones).length ? { exitZones, permissions, judgeSeconds } : null
+
     setFormError('')
     setSaving(true)
     try {
       const config = mode === 'VISION' ? { mode: 'VISION' as const, roi: roi! } : { ...signal, mode: 'SIMULATED' as const }
-      const res = await updateCameraRedLightConfigRequest(camera.id, stopLine, config)
+      const res = await updateCameraRedLightConfigRequest(camera.id, stopLine, config, turnConfig)
       onSaved(res.camera)
       onClose()
     } catch (err) {
@@ -552,11 +626,13 @@ function RedLightConfigModal({
     }
   }
 
-  const hint = drawing
-    ? draftPoint
-      ? drawing === 'roi' ? 'Bấm góc đối diện của vùng đèn.' : 'Bấm điểm cuối của vạch.'
-      : drawing === 'roi' ? 'Bấm một góc của vùng đèn.' : 'Bấm điểm đầu của vạch.'
-    : 'Vạch chỉ áp dụng cho các làn nó phủ, nên chừa làn rẽ phải và làn ngược chiều.'
+  const hint = drawingZone
+    ? `Bấm lần lượt các đỉnh của vùng lối ra ${MOVEMENT_LABEL[drawingZone].toLowerCase()} (phía sau vạch), rồi bấm "Xong".`
+    : drawing
+      ? draftPoint
+        ? drawing === 'line' ? 'Bấm điểm cuối của vạch.' : 'Bấm góc đối diện của vùng đèn.'
+        : drawing === 'line' ? 'Bấm điểm đầu của vạch.' : drawing === 'arrow' ? 'Bấm một góc của đèn mũi tên.' : 'Bấm một góc của vùng đèn.'
+      : 'Vạch chỉ áp dụng cho các làn nó phủ. Chừa làn ngược chiều; làn rẽ phải có biển hoặc đèn mũi tên thì cho vạch phủ và khoanh vùng lối ra bên dưới.'
 
   return (
     <Modal
@@ -571,6 +647,12 @@ function RedLightConfigModal({
           stopLine={stopLine}
           signalConfig={mode === 'SIMULATED' ? signal : null}
           roi={mode === 'VISION' ? roi : null}
+          arrowRoi={rightSource === 'ARROW_LIGHT' ? arrowRoi : null}
+          zones={MOVEMENTS.flatMap((movement) => {
+            const points = zones[movement]
+            return points && drawingZone !== movement ? [{ movement, points, allowed: isAllowedOnRed(movement) }] : []
+          })}
+          draftPolygon={drawingZone ? draftPolygon : null}
           draftPoint={draftPoint}
           drawing={Boolean(drawing)}
           onPick={pickPoint}
@@ -640,6 +722,128 @@ function RedLightConfigModal({
             ))}
           </div>
         )}
+
+        <section className="space-y-3 rounded-xl border border-slate-200 p-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Hướng đi khi đèn đỏ</h3>
+            <p className="text-xs text-slate-500">
+              Khoanh vùng lối ra của từng hướng phía sau vạch. Xe qua vạch lúc đèn đỏ được AI theo dõi tới khi vào một
+              vùng: hướng được phép (có biển báo, hoặc đèn mũi tên đang xanh) thì hợp lệ, hướng khác là vi phạm. Không
+              khoanh vùng nào thì mọi xe qua vạch lúc đèn đỏ đều tính là vi phạm như trước.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {MOVEMENTS.map((movement) => {
+              const target = `zone-${movement}` as const
+              return (
+                <span
+                  key={movement}
+                  className={`inline-flex items-center overflow-hidden rounded-xl border text-xs font-medium ${
+                    drawing === target ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'
+                  }`}
+                >
+                  <button type="button" onClick={() => startDrawing(target)} className="px-3 py-2 hover:text-blue-600">
+                    {drawing === target
+                      ? 'Hủy khoanh'
+                      : `${zones[movement] ? 'Vẽ lại' : 'Khoanh'} vùng ${MOVEMENT_LABEL[movement].toLowerCase()}`}
+                  </button>
+                  {zones[movement] && drawing !== target && (
+                    <button
+                      type="button"
+                      onClick={() => removeZone(movement)}
+                      title="Xoá vùng"
+                      className="border-l border-slate-200 px-2 py-2 hover:text-red-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </span>
+              )
+            })}
+            {drawingZone && (
+              <button
+                type="button"
+                disabled={draftPolygon.length < 3}
+                onClick={finishZone}
+                className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                Xong ({draftPolygon.length} điểm)
+              </button>
+            )}
+          </div>
+
+          <label className="block text-xs font-medium text-slate-600">
+            Thời gian chờ xe tới vùng lối ra (giây)
+            <input
+              type="number"
+              min={2}
+              max={20}
+              step={1}
+              value={judgeSeconds}
+              onChange={(e) => setJudgeSeconds(Number(e.target.value))}
+              className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+            <span className="mt-0.5 block font-normal text-slate-500">
+              Chỗ rẽ nằm xa vạch dừng thì tăng lên; quá thời gian này mà xe chưa vào vùng nào thì vi phạm cần cán bộ xem lại.
+            </span>
+          </label>
+
+          <label className="block text-xs font-medium text-slate-600">
+            Rẽ phải khi đèn đỏ
+            <select
+              value={rightSource}
+              onChange={(e) => setRightSource(e.target.value as RightTurnSource)}
+              className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            >
+              <option value="NONE">Không được rẽ phải khi đèn đỏ</option>
+              <option value="SIGN">Có biển báo cho phép rẽ phải khi đèn đỏ</option>
+              <option value="ARROW_LIGHT">Có đèn mũi tên rẽ phải (được rẽ khi mũi tên sáng xanh)</option>
+            </select>
+          </label>
+
+          {rightSource !== 'NONE' && (
+            <div className="space-y-2">
+              <div>
+                <p className="text-xs font-medium text-slate-600">
+                  Áp dụng cho loại xe (theo biển phụ; bỏ trống = mọi loại xe)
+                </p>
+                <div className="mt-1 flex flex-wrap gap-3">
+                  {VEHICLE_CLASSES.map((vehicleClass) => (
+                    <label key={vehicleClass} className="inline-flex items-center gap-1.5 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={rightClasses.includes(vehicleClass)}
+                        onChange={(e) =>
+                          setRightClasses((prev) =>
+                            e.target.checked ? [...prev, vehicleClass] : prev.filter((c) => c !== vehicleClass),
+                          )
+                        }
+                      />
+                      {AI_VEHICLE_CLASS_LABEL[vehicleClass]}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              {rightSource === 'ARROW_LIGHT' && (
+                <button
+                  type="button"
+                  onClick={() => startDrawing('arrow')}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium ${
+                    drawing === 'arrow' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600 hover:border-blue-400'
+                  }`}
+                >
+                  <TrafficCone className="h-3.5 w-3.5" />
+                  {drawing === 'arrow' ? 'Hủy khoanh' : arrowRoi ? 'Khoanh lại đèn mũi tên' : 'Khoanh vùng đèn mũi tên'}
+                </button>
+              )}
+              <p className="text-xs text-slate-500">
+                Xe rẽ phải vẫn phải nhường người đi bộ và xe đi theo đèn xanh; AI chỉ xét hiệu lệnh đèn. Xe qua vạch mà AI
+                không xác định được hướng sẽ vào hàng đợi để cán bộ xem lại, không tự duyệt.
+              </p>
+            </div>
+          )}
+        </section>
 
         {formError && <p className="text-sm text-red-600">{formError}</p>}
 

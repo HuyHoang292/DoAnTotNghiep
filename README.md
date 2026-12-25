@@ -54,10 +54,21 @@ Quản trị viên cũng dùng được toàn bộ chức năng của cán bộ 
 | Vi phạm | Danh sách có bộ lọc, xem chi tiết, thêm vi phạm thủ công kèm ảnh bằng chứng, xác minh, từ chối, chỉnh sửa biển số |
 | Hàng đợi AI | Duyệt các vi phạm do AI phát hiện (`AI_PENDING`), xem **ảnh chụp kèm khung biển số**: xác minh, xác minh và phát hành hóa đơn, hoặc từ chối |
 | Hóa đơn | Danh sách biên lai, phát hành hóa đơn từ vi phạm đã xác minh, hủy biên lai (kèm lý do), **xác nhận nộp trực tiếp tại cơ quan** (nhập mã giao dịch), xuất biên lai PDF |
-| Camera | Danh sách camera, gắn video, **cấu hình vạch dừng và đèn tín hiệu**, **bật / tắt giám sát AI**, xem **khung hình trực tiếp** có vẽ khung xe và biển số |
+| Camera | Danh sách camera, gắn video, **cấu hình vạch dừng, đèn tín hiệu và hướng đi khi đèn đỏ** (vùng lối ra, biển báo / đèn mũi tên cho phép rẽ phải), **bật / tắt giám sát AI**, xem **khung hình trực tiếp** có vẽ khung xe và biển số |
 | Báo cáo | **Chọn kỳ thống kê** (các mốc có sẵn hoặc khoảng ngày tự chọn): diễn biến vi phạm và thu phạt, cơ cấu loại vi phạm, địa điểm nhiều vi phạm; **xuất báo cáo PDF** |
 
-**Giám sát camera bằng AI (vượt đèn đỏ):** khi bật giám sát, AI Service phát video của camera theo vòng lặp, dùng YOLO (`yolo11n.pt`) + ByteTrack theo dõi từng xe, xác định trạng thái đèn và phát hiện xe **vượt vạch dừng khi đèn đỏ**. Biển số được đọc từ nhiều khung hình lúc xe còn gần camera. Backend định kỳ lấy sự kiện mới, lưu vào `camera_events` và tạo vi phạm `AI_PENDING` (gộp sự kiện trùng của cùng một xe) để cán bộ duyệt.
+**Giám sát camera bằng AI (vượt đèn đỏ):** khi bật giám sát, AI Service phát video của camera theo vòng lặp, dùng YOLO (`yolo11n.pt`) + ByteTrack theo dõi từng xe, xác định trạng thái đèn và phát hiện xe **vượt vạch dừng khi đèn đỏ** (đèn vàng cũng được tính như đèn đỏ). Biển số được đọc từ nhiều khung hình lúc xe còn gần camera. Backend định kỳ lấy sự kiện mới, lưu vào `camera_events` và tạo vi phạm `AI_PENDING` (gộp sự kiện trùng của cùng một xe) để cán bộ duyệt.
+
+**Rẽ phải khi đèn đỏ:** cán bộ khoanh **vùng lối ra** (rẽ phải, đi thẳng, rẽ trái) trên video và chọn nguồn cho phép rẽ phải: **biển báo** (luôn được rẽ) hoặc **đèn mũi tên** (chỉ khi mũi tên sáng xanh). Xe qua vạch lúc đèn đỏ được theo dõi tiếp để biết hướng đi:
+- Đi đúng hướng được phép → không vi phạm
+- Đi hướng khác → vi phạm, ghi kèm hướng đi
+- Không tới vùng lối ra nào trong thời gian chờ → vi phạm với hướng "chưa rõ"; nếu lúc đó có hướng được phép thì bắt buộc cán bộ duyệt
+
+Camera không khoanh vùng lối ra thì mọi xe qua vạch lúc đèn đỏ đều là vi phạm.
+
+**Tự động duyệt:** biển số có độ tin cậy từ 70% (`AUTO_VERIFY_MIN_CONFIDENCE`) và khớp phương tiện đã đăng ký thì vi phạm được xác minh ngay và báo cho chủ xe. Không tự duyệt khi loại xe AI thấy khác loại đã đăng ký (ô tô / xe máy), khi hướng đi cần kiểm tra lại, hoặc khi xe vừa bị ghi vi phạm ở cùng camera trong vòng 60 giây.
+
+**Mức phạt theo loại xe:** cùng một lỗi nhưng ô tô và xe máy có mức phạt khác nhau (vd vượt đèn đỏ: ô tô 18–20 triệu, xe máy 4–6 triệu). Loại xe lấy theo đăng ký; chưa xác định được xe thì lấy theo loại xe AI nhận ra.
 
 ### Công dân (`CITIZEN`)
 | Màn hình | Chức năng |
@@ -66,7 +77,7 @@ Quản trị viên cũng dùng được toàn bộ chức năng của cán bộ 
 | Hồ sơ cá nhân | Thông tin cá nhân, **giấy phép lái xe**, đổi mật khẩu |
 | Thông báo | **Chuông thông báo** trong ứng dụng khi có vi phạm mới được xác minh; đánh dấu đã đọc |
 | Phương tiện | Xem phương tiện đứng tên; **xác nhận**, **yêu cầu chỉnh sửa** hoặc **từ chối** thông tin do cán bộ đăng ký |
-| Vi phạm | Tra cứu vi phạm, lọc theo xe / loại / trạng thái / thời gian, xem chi tiết và hóa đơn liên quan |
+| Vi phạm | Tra cứu vi phạm, lọc theo xe / loại / trạng thái / thời gian, xem chi tiết (mức phạt theo loại xe, căn cứ xử phạt) và hóa đơn liên quan |
 | Hóa đơn | Danh sách hóa đơn theo trạng thái (chưa nộp, quá hạn, đã nộp), xem chi tiết, **nộp phạt bằng mã VietQR**, xuất hóa đơn PDF |
 
 Khi vi phạm được xác minh, công dân nhận **thông báo trong ứng dụng** và **email** (nếu có email).
@@ -106,7 +117,7 @@ Công dân và cán bộ đều **xuất được hoá đơn / biên lai ra file
    - **Giám sát camera:** AI phát hiện xe vượt đèn đỏ từ video → backend tạo vi phạm `AI_PENDING`
    - **Ảnh:** cán bộ tải ảnh lên → AI nhận diện biển số (YOLO phát hiện vùng biển số, sau đó đọc từng ký tự)
    - **Thủ công:** cán bộ lập vi phạm (`source = OFFICER`)
-2. Vi phạm do AI ghi nhận nằm trong **hàng đợi AI**; cán bộ kiểm tra, sửa biển số nếu cần → **xác minh** (`OFFICER_VERIFIED`) hoặc **từ chối** (`REJECTED`)
+2. Vi phạm do AI ghi nhận nằm trong **hàng đợi AI** (trừ trường hợp đủ điều kiện **tự động duyệt**); cán bộ kiểm tra, sửa biển số nếu cần → **xác minh** (`OFFICER_VERIFIED`) hoặc **từ chối** (`REJECTED`)
 3. Khi xác minh, chủ phương tiện nhận **thông báo trong ứng dụng + email**
 4. Phát hành hóa đơn → vi phạm chuyển sang `INVOICED`, hóa đơn ở trạng thái `UNPAID` (quá hạn nộp → `OVERDUE`)
 5. Công dân đăng nhập để tra cứu vi phạm và hóa đơn của mình; người không có tài khoản tra cứu phạt nguội theo biển số ở trang chủ
@@ -148,7 +159,8 @@ Công dân và cán bộ đều **xuất được hoá đơn / biên lai ra file
 | Ultralytics YOLO | `detect_plate.pt`: phát hiện vùng biển số · `read_characters.pt`: nhận dạng ký tự · `yolo11n.pt`: phát hiện xe trong video |
 | ByteTrack (`bytetrack_traffic.yaml`) | Theo dõi từng xe qua các khung hình |
 | OpenCV, NumPy | Đọc video, cắt ảnh |
-| PyTorch (bản CPU) | Chạy model |
+| ONNX Runtime | Chạy các model của phần giám sát camera nhanh hơn trên CPU (bản ONNX tự tạo từ file `.pt` ở lần chạy đầu) |
+| PyTorch (bản CPU) | Chạy model quét biển số từ ảnh, tạo bản ONNX |
 
 ### Cơ sở dữ liệu & triển khai
 MySQL 8.0 (local) / TiDB Cloud (tương thích MySQL, khi deploy), Docker Compose, Vercel, Render, ngrok.
@@ -207,16 +219,16 @@ DoAnTotNghiep/
 │       ├── utils/                   # mappers, trustSystemCa
 │       └── db/
 │           ├── knex.js              # Khởi tạo kết nối Knex
+│           ├── fineRates.js         # Lấy mức phạt theo loại xe (dùng chung cho các truy vấn)
 │           ├── migrations/          # Tạo bảng + các migration bổ sung
-│           └── seeds/               # 001_seed_data (dữ liệu mẫu), seed_demo_report
-│                                    # (dữ liệu mô phỏng chụp giao diện, chỉ chạy trên DB *_demo)
+│           └── seeds/               # 001_seed_data (dữ liệu mẫu)
 │
 └── ai-service/                      # Python FastAPI
     ├── Dockerfile                   # Python 3.11-slim, torch CPU, port 7860
     ├── requirements.txt             # Thư viện tối thiểu (dùng cho cả Docker và local)
     ├── main.py                      # API: health, detect-plate, monitors
     ├── camera_monitor.py            # Luồng giám sát từng camera (phát video lặp lại)
-    ├── red_light.py                 # Phát hiện vượt đèn đỏ (YOLO + ByteTrack + đọc biển)
+    ├── red_light.py                 # Phát hiện vượt đèn đỏ, xác định hướng đi (YOLO + ByteTrack + đọc biển)
     ├── plate_utils.py               # Ghép ký tự thành chuỗi biển số
     ├── bytetrack_traffic.yaml       # Cấu hình tracker
     ├── models/                      # detect_plate.pt, read_characters.pt, yolo11n.pt
@@ -236,11 +248,12 @@ MySQL 8.0, toàn bộ schema quản lý bằng **Knex migrations**. Sơ đồ qu
 | `driver_licenses` | Giấy phép lái xe: số GPLX, hạng, ngày cấp / hết hạn, nơi cấp, trạng thái (`ACTIVE` / `SUSPENDED` / `REVOKED` / `EXPIRED`) |
 | `vehicles` | Phương tiện, biển số, chủ sở hữu, số khung / máy / bảo hiểm, ảnh biển số, `verification_status` (`PENDING` / `APPROVED` / `REJECTED` / `REVISION_REQUESTED`) |
 | `vehicle_verification_history` | Lịch sử công dân xác nhận / phản hồi thông tin phương tiện |
-| `fines` | Mức phạt theo loại vi phạm (`RED_LIGHT`, `WRONG_LANE`, `SPEEDING`, `ILLEGAL_PARKING`, `HELMET_LESS`, `WRONG_WAY`) |
-| `cameras` | Camera giám sát: mã, vị trí, tọa độ, trạng thái, video, **vạch dừng** (`stop_line`), **cấu hình đèn** (`signal_config`), cờ `monitoring` |
-| `camera_events` | Sự kiện AI ghi nhận từ camera: biển số, độ tin cậy, trạng thái đèn, loại xe, `track_id`, khung biển số |
+| `fines` | Danh mục loại vi phạm và mức phạt chung, dùng khi loại xe chưa có mức riêng (`RED_LIGHT`, `WRONG_LANE`, `SPEEDING`, `ILLEGAL_PARKING`, `HELMET_LESS`, `WRONG_WAY`) |
+| `fine_rates` | Mức phạt riêng theo loại vi phạm và loại xe (`CAR` / `MOTORBIKE` / `TRUCK` / `BUS` / `OTHER`): thấp nhất, cao nhất, mặc định, căn cứ pháp lý |
+| `cameras` | Camera giám sát: mã, vị trí, tọa độ, trạng thái, video, **vạch dừng** (`stop_line`), **cấu hình đèn** (`signal_config`), **hướng đi khi đèn đỏ** (`turn_config`), cờ `monitoring` |
+| `camera_events` | Sự kiện AI ghi nhận từ camera: biển số, độ tin cậy, trạng thái đèn, loại xe, hướng đi (`movement`), cờ cần cán bộ duyệt (`needs_review`), `track_id`, khung biển số |
 | `camera_analysis_jobs` | Lịch sử các lần AI phân tích video camera (tiến độ, số vi phạm tạo, số bản trùng bỏ qua, lỗi) |
-| `violations` | Vi phạm: nguồn (`AI` / `OFFICER`), biển số AI đọc và biển số đã hiệu chỉnh, ảnh bằng chứng, ảnh và khung biển số, trạng thái `AI_PENDING` → `OFFICER_VERIFIED` / `REJECTED` → `INVOICED` |
+| `violations` | Vi phạm: nguồn (`AI` / `OFFICER`), biển số AI đọc và biển số đã hiệu chỉnh, ảnh bằng chứng, ảnh và khung biển số, loại xe AI nhận ra (`detected_vehicle_type`), hướng đi (`movement`), trạng thái `AI_PENDING` → `OFFICER_VERIFIED` / `REJECTED` → `INVOICED` |
 | `invoices` | Hóa đơn phạt: mã, số tiền, hạn nộp, mã giao dịch ngân hàng, trạng thái `UNPAID` / `PAID` / `OVERDUE` / `CANCELLED` |
 | `bank_transactions` | Giao dịch SePay báo về (lưu nguyên gốc, chống trùng theo mã SePay) và kết quả đối chiếu: `MATCHED` / `MANUAL_MATCHED` / `UNMATCHED` / `AMOUNT_MISMATCH` / `INVOICE_NOT_PAYABLE` / `IGNORED` / `DISMISSED` |
 | `payment_reports` | Báo nộp kèm ảnh bill của luồng cũ (trước khi có SePay), giữ lại để tương thích dữ liệu |
@@ -302,7 +315,7 @@ Các endpoint cần xác thực gửi kèm header `Authorization: Bearer <JWT_TO
 | POST | `/scan-plate` | Nhận diện biển số từ ảnh (qua AI Service) |
 | POST | `/plate-images` | Tải ảnh biển số / bằng chứng lên Cloudinary |
 | PATCH | `/cameras/:id/video` | Cập nhật / gỡ video của camera |
-| PATCH | `/cameras/:id/red-light-config` | Cấu hình vạch dừng và đèn tín hiệu |
+| PATCH | `/cameras/:id/red-light-config` | Cấu hình vạch dừng, đèn tín hiệu và hướng đi khi đèn đỏ (`turnConfig`) |
 | POST · DELETE · GET | `/cameras/:id/monitoring` | Bật / tắt / xem trạng thái giám sát AI |
 | GET | `/cameras/:id/live-frame` | Khung hình trực tiếp (JPEG) đang được AI xử lý |
 | GET · POST | `/citizens` | Danh sách / thêm công dân (gửi email tài khoản) |
@@ -387,6 +400,8 @@ docker compose up -d --build
 | `DoAnTotNghiep-AI` | AI Service | `8000` (→ `7860` trong container) |
 
 Lần build đầu của AI Service mất khoảng 5–10 phút (cài PyTorch). MySQL khởi động chậm hơn backend vài giây, nên log backend có thể báo `ECONNREFUSED` lúc đầu rồi tự kết nối lại.
+
+> Build AI Service báo `CERTIFICATE_VERIFY_FAILED` là do phần mềm diệt virus quét HTTPS (vd Avast). Thêm ngoại lệ cho `https://pypi.org/*`, `https://files.pythonhosted.org/*`, `https://download.pytorch.org/*`, `https://download-r2.pytorch.org/*` rồi build lại.
 
 Tạo bảng và dữ liệu mẫu:
 
@@ -504,6 +519,7 @@ Khi chạy bằng Docker Compose, `docker-compose.yml` ghi đè `PORT`, `DB_*`, 
 | `DB_SSL_CA` | (Tùy chọn) Nội dung chứng chỉ CA riêng của nhà cung cấp CSDL |
 | `JWT_SECRET` | Khóa ký JWT — **dùng chuỗi ngẫu nhiên dài khi deploy** |
 | `AI_SERVICE_URL` | Địa chỉ AI Service (local: `http://localhost:8000`, deploy: URL ngrok) |
+| `AUTO_VERIFY_MIN_CONFIDENCE` | (Tùy chọn) Độ tin cậy đọc biển tối thiểu để tự động duyệt vi phạm, từ 0 đến 1 (mặc định `0.7`) |
 | `FRONTEND_URL` | URL frontend, dùng để tạo link trong email (local: `http://localhost:5173`) |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` | Lưu trữ ảnh, video |
 | `EMAIL_USER`, `EMAIL_PASS` | Gmail và App Password — gửi mail khi chạy local |
@@ -517,6 +533,12 @@ Khi chạy bằng Docker Compose, `docker-compose.yml` ghi đè `PORT`, `DB_*`, 
 | `SEPAY_ACCOUNT_NO` | (Tùy chọn) Số tài khoản SePay theo dõi; để trống thì dùng `VIETQR_ACCOUNT_NO` |
 
 **Cách gửi email được chọn theo thứ tự:** có đủ ba biến `GMAIL_*` → Gmail API; không có thì có `SMTP_HOST` → SMTP đó; không có cả hai → Gmail SMTP (`EMAIL_USER` + `EMAIL_PASS`). Gửi mail thất bại không làm hỏng thao tác chính, lỗi được ghi vào log (`Lỗi gửi email...`).
+
+### AI Service (tùy chọn)
+| Biến | Mô tả |
+|------|-------|
+| `VEHICLE_ORT_THREADS` | Số luồng CPU cho model phát hiện xe (mặc định `6`) |
+| `PLATE_ORT_THREADS` | Số luồng CPU cho model đọc biển số (mặc định `4`) |
 
 ### Frontend
 | Biến | Mô tả |
@@ -584,16 +606,15 @@ Tài khoản có cờ `must_change_password` phải đổi mật khẩu ở lầ
 ## Ghi Chú Phát Triển
 
 - **Lệnh database** (trong `backend/`):
-  - `npm run db:migrate` — tạo / cập nhật bảng
-  - `npm run db:seed` — **xóa dữ liệu** các bảng chính rồi nạp lại dữ liệu mẫu (giữ nguyên cấu trúc bảng; không xóa `camera_analysis_jobs` và file trên Cloudinary)
+  - `npm run db:migrate` — tạo / cập nhật bảng, không xóa dữ liệu đang có. Trên CSDL đã có dữ liệu, migration chỉ thêm mức phạt theo loại xe cho lỗi vượt đèn đỏ; mức của các lỗi còn lại nằm trong seed
+  - `npm run db:seed` — **xóa dữ liệu** các bảng chính rồi nạp lại dữ liệu mẫu, kể cả `bank_transactions` và `password_resets` (giữ nguyên cấu trúc bảng; không xóa `camera_analysis_jobs` và file trên Cloudinary). Thêm bảng mới thì bổ sung tên bảng vào danh sách xóa trong `001_seed_data.js`
   - `npm run db:reset` — rollback toàn bộ → migrate → seed (dùng khi cấu trúc bảng hỏng hoặc sửa migration cũ)
-  - `seed_demo_report.js` — dữ liệu mô phỏng để chụp giao diện cho báo cáo, **chỉ chạy khi `DB_NAME` kết thúc bằng `_demo`** (trên DB thường tự bỏ qua)
   - Lệnh chạy vào CSDL nào là do biến môi trường của cửa sổ terminal: không đặt gì thì theo `backend/.env` (local); đặt `$env:DB_*` trỏ tới TiDB thì chạy trên CSDL đang deploy
 - **Migration:** bảng gốc đặt tiền tố `001_` … `009_`; thay đổi bổ sung đặt tiền tố ngày `YYYYMMDD_` để đảm bảo thứ tự chạy
 - **Không đổi tên** `backend/knexfile.js` và `backend/src/db/knex.js`: toàn bộ code `require` theo đúng tên này
 - **Cổng MySQL** expose ra `3309` để tránh trùng MySQL cài sẵn (`3306`)
 - **Model AI** (`.pt`, mỗi file < 50 MB) được commit thẳng lên GitHub, không dùng Git LFS; kết quả training (`ai-service/*.zip`) không commit
-- **AI Service chỉ chạy 1 worker:** trạng thái giám sát camera được giữ trong bộ nhớ của tiến trình
+- **AI Service chỉ chạy 1 worker:** trạng thái giám sát camera được giữ trong bộ nhớ của tiến trình. Lần bật giám sát đầu tiên sau khi tạo container mất thêm khoảng 10–20 giây để tạo bản ONNX
 - **TanStack Router:** `src/routeTree.gen.ts` được sinh tự động khi chạy `npm run dev` / `npm run build`
 - **Build frontend** chạy `tsc` trước `vite build`: lỗi TypeScript sẽ làm build (và deploy Vercel) thất bại
 - **Thử webhook SePay khi chạy local:** gọi thẳng `POST http://localhost:5000/api/webhooks/sepay` với header `Authorization: Apikey <SEPAY_WEBHOOK_KEY>` và JSON có `id`, `transferType: "in"`, `transferAmount`, `content: "CSGT <mã biên lai> ..."`, `accountNumber`. Gửi lại cùng `id` sẽ bị bỏ qua (chống trùng)

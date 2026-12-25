@@ -86,6 +86,7 @@ function mapCamera(row) {
     videoUrl: row.video_url ?? null,
     stopLine: parseJsonColumn(row.stop_line),
     signalConfig: parseJsonColumn(row.signal_config),
+    turnConfig: parseJsonColumn(row.turn_config) ?? null,
     monitoring: Boolean(row.monitoring),
     status: row.status,
   };
@@ -99,6 +100,8 @@ function mapCameraEvent(row) {
     plate: row.detected_plate_text ?? null,
     signalState: row.signal_state ?? null,
     vehicleClass: row.vehicle_class ?? null,
+    movement: row.movement ?? null,
+    needsReview: Boolean(row.needs_review),
     snapshotUrl: row.snapshot_url ?? null,
     violationId: row.promoted_violation_id ?? null,
     createdAt: toIso(row.created_at),
@@ -143,6 +146,11 @@ function mapViolation(row) {
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
     vehicleType: row.vehicle_type_name || row.vehicle_type || null,
+    // Loại xe AI nhận ra trên camera, và loại xe dùng để tính mức phạt (đăng ký xe, chưa có thì theo AI)
+    detectedVehicleType: row.detected_vehicle_type || null,
+    fineVehicleType: row.fine_vehicle_type || null,
+    // Hướng đi AI xác định khi xe qua vạch lúc đèn đỏ: RIGHT / STRAIGHT / LEFT / UNKNOWN
+    movement: row.movement || null,
     brand: row.brand || null,
     model: row.model || null,
     color: row.color || null,

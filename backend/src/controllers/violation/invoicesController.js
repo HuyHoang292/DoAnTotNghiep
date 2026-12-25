@@ -1,4 +1,5 @@
 const db = require('../../db/knex');
+const { joinFine, FINE_AMOUNT_COLUMNS } = require('../../db/fineRates');
 const crypto = require('crypto');
 const { mapInvoice } = require('../../utils/mappers');
 const { now } = require('./helpers');
@@ -9,9 +10,10 @@ exports.createInvoice = async (req, res) => {
     const { amount, dueDate } = req.body;
 
     const violation = await db('violations as v')
-      .leftJoin('fines as f', 'f.violation_type', 'v.violation_type')
+      .leftJoin('vehicles as veh', 'veh.id', 'v.vehicle_id')
+      .modify(joinFine)
       .where('v.id', id)
-      .select('v.*', 'f.default_amount', 'f.min_amount', 'f.max_amount')
+      .select('v.*', ...FINE_AMOUNT_COLUMNS)
       .first();
 
     if (!violation) {
@@ -33,10 +35,13 @@ exports.createInvoice = async (req, res) => {
     }
 
     // Determine amount
-    const invoiceAmount = amount || violation.default_amount;
-    if (invoiceAmount < violation.min_amount || invoiceAmount > violation.max_amount) {
-      return res.status(400).json({ 
-        message: `Số tiền phải trong khoảng ${violation.min_amount.toLocaleString('vi-VN')} - ${violation.max_amount.toLocaleString('vi-VN')} đ` 
+    // Mức phạt theo loại phương tiện của xe vi phạm (ô tô / xe máy...), DECIMAL trả về dạng chuỗi nên đổi sang số
+    const minAmount = Number(violation.min_amount);
+    const maxAmount = Number(violation.max_amount);
+    const invoiceAmount = Number(amount || violation.default_amount);
+    if (!Number.isFinite(invoiceAmount) || invoiceAmount < minAmount || invoiceAmount > maxAmount) {
+      return res.status(400).json({
+        message: `Số tiền phải trong khoảng ${minAmount.toLocaleString('vi-VN')} - ${maxAmount.toLocaleString('vi-VN')} đ`,
       });
     }
 
